@@ -104,7 +104,10 @@ node ~/.agents/skills/lceda-pcb-review/scripts/audit-bundle.mjs --bundle ./revie
 node --test lceda-online-edit/test/lceda-ctl.test.mjs lceda-pcb-review/test/review-pipeline.test.mjs
 ```
 
-> **验证状态说明**：离线逻辑、V3 解码、静态护栏、五态证据门控、多板隔离与回归测试已全部通过本地 `node --test`（19/19 PASS）；运行中桌面客户端真机联调需在打开 JLCEDA Pro 客户端后按只读冒烟清单进一步验证。
+> **验证状态说明**：
+> - **已实测通过（单元测试）**：两套 Skill 的离线逻辑、V3 解码、静态护栏、五态证据门控、多板隔离与回归测试已全部通过本地 `node --test`（**19/19 PASS**）。
+> - **已实测通过（桌面客户端真机冒烟联调）**：已在 **`JLCEDA Pro 4.1.128.eafc08c8`**（`HALF_OFFLINE` 无头 CLI 会话 + 临时 `.eprj3` 空白工程 `SmokeBoard`）跑通全链路只读指令：`doc` → `doctor` → `sessions` → `inspect` → `snapshot`（`baselineComplete: true`，产出原理图与 PCB 截图）→ `extract-bundle`（`lceda-review-bundle/2`，`schConsistent` / `schDrc` / `pcbDrc` / `ratlines` 全 `COMPLETE`，`focusRestore.restored: true`）→ `audit-bundle`（正确阻断空网表 `BLOCKED`）→ `mark` / `unmark`（按 `documentUuid` 实时解析 `tabId`）→ `close --destroy`。离线 `.eprj3` 实测还发现了真实 `.epcb2` 中带尾随 `|` 的空正文记录（`|||`，如 `NET` / `RULE_SELECTOR`），已修复并补充回归测试（`parseErrorCount: 0`）。
+> - **待进一步验证**：多器件真实 `ONLINE` 云端工程联调、复杂多板带封装焊盘的完整审板与 PCB 事务写操作回滚实测。
 
 ---
 

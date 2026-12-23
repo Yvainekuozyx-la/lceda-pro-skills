@@ -284,7 +284,12 @@ test('parseV3LogDocument handles trailing `|`, ticket merge, client tie-break, d
     format: 'official-keyed-id',
   });
 
-  // R2-14: Truncated trailing line (`||` with empty body) MUST NOT delete live v1 and MUST increment parseErrorCount!
+  // Real JLCEDA Pro / easyeda-eprj3 files emit `|||` (terminated empty body) for NET/RULE_SELECTOR
+  const withTerminatedEmpty = `${log}\n{"type":"NET","ticket":1126,"id":"[\\"NET\\",\\"\\"]"}|||\n`;
+  const parsedEmpty = parseV3LogDocument(withTerminatedEmpty);
+  assert.equal(parsedEmpty.parseErrorCount, 0);
+
+  // R2-14: Truncated trailing line (`||` with empty body and NO trailing `|`) MUST NOT delete live v1 and MUST increment parseErrorCount!
   const truncatedLog = `${log}\n{"type":"VIA","id":"v1","ticket":99}||\n`;
   const parsedTrunc = parseV3LogDocument(truncatedLog);
   assert.equal(parsedTrunc.parseErrorCount, 1);

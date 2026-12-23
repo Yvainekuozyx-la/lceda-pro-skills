@@ -333,10 +333,9 @@ export function parseV3LogDocument(text) {
     }
 
     const headRaw = trimmed.slice(0, sepIdx).trim();
-    let bodyRaw = trimmed.slice(sepIdx + 2).trim();
-    if (bodyRaw.endsWith('|')) {
-      bodyRaw = bodyRaw.slice(0, -1).trim();
-    }
+    const afterSep = trimmed.slice(sepIdx + 2).trim();
+    const hadTrailingPipe = afterSep.endsWith('|');
+    const bodyRaw = hadTrailingPipe ? afterSep.slice(0, -1).trim() : afterSep;
 
     let head;
     try {
@@ -353,20 +352,26 @@ export function parseV3LogDocument(text) {
       continue;
     }
 
-    // Truncated body (empty after `||`) is a corrupt record, NOT a valid deletion!
-    if (bodyRaw === '') {
-      parseErrorCount += 1;
-      if (parseErrors.length < 20) parseErrors.push({ line: lineNo + 1, reason: 'Truncated record: missing body after `||` (official deletion requires explicit `""`)' });
-      continue;
-    }
-
     let body;
-    try {
-      body = JSON.parse(bodyRaw);
-    } catch (e) {
-      parseErrorCount += 1;
-      if (parseErrors.length < 20) parseErrors.push({ line: lineNo + 1, reason: `Invalid body JSON: ${e.message}` });
-      continue;
+    if (bodyRaw === '') {
+      // Real JLCEDA Pro / easyeda-eprj3 .epcb2 files emit `|||` (empty body WITH explicit trailing `|`
+      // record terminator) for empty/cleared NET & RULE_SELECTOR entries. Only a line lacking the
+      // trailing `|` terminator (`||` at EOF/EOL) is treated as truncated/corrupt (R2-14).
+      if (hadTrailingPipe) {
+        body = '';
+      } else {
+        parseErrorCount += 1;
+        if (parseErrors.length < 20) parseErrors.push({ line: lineNo + 1, reason: 'Truncated record: missing body after `||` (official deletion requires explicit `""` or terminated `|||`)' });
+        continue;
+      }
+    } else {
+      try {
+        body = JSON.parse(bodyRaw);
+      } catch (e) {
+        parseErrorCount += 1;
+        if (parseErrors.length < 20) parseErrors.push({ line: lineNo + 1, reason: `Invalid body JSON: ${e.message}` });
+        continue;
+      }
     }
 
     const type = String(head.type);
