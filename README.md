@@ -1,9 +1,154 @@
+<div align="center">
+
 # lceda-pro-skills
 
-面向 **嘉立创 EDA 专业版（JLCEDA Pro / EasyEDA Pro V4.1+）** 的两套开源 AI Agent Skills，适用于 **Antigravity / Codex / Claude Code** 等支持 `~/.agents/skills/` 规范的编程与硬件辅助 Agent：
+**嘉立创 EDA 专业版（JLCEDA Pro / EasyEDA Pro V4.1+）AI Agent Skills**
 
-1. **`lceda-online-edit`**：嘉立创 EDA 专业版桌面客户端 **在线模式原生 CLI 读图、批注与安全改图规范**。
-2. **`lceda-pcb-review`**：嘉立创 EDA 专业版 **原理图与 PCB 四阶段深度审板 SOP**（结构化网表提取 + 确定性规则审计 + Datasheet 逐脚核对 + Layout/SI/PI/DFM 审查）。
+*Safe desktop CLI editing & 4-stage schematic/PCB deep review SOP for Antigravity, Codex & Claude Code*
+
+[![JLCEDA Pro](https://img.shields.io/badge/JLCEDA_Pro-%3E%3D_4.1.94_(Full_4.1.118%2B)-2563EB)](#环境要求与安装)
+[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D_18-339933?logo=node.js&logoColor=white)](#环境要求与安装)
+[![Tests](https://img.shields.io/badge/Unit_Tests-19%2F19_Passing-16A34A)](#运行单元测试)
+[![Agents](https://img.shields.io/badge/Skills-Antigravity_%C2%B7_Codex_%C2%B7_Claude_Code-7C3AED)](#安装与触发示例)
+[![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B)](LICENSE)
+
+</div>
+
+---
+
+## English Summary
+
+**`lceda-pro-skills`** provides two production-focused **AI Agent Skills** for **JLCEDA Pro / EasyEDA Pro (V4.1+)** compatible with **Antigravity**, **Codex**, **Claude Code**, and any agent supporting the `~/.agents/skills/` convention:
+
+- **`lceda-online-edit`** — Native desktop CLI inspect, canvas annotation, and safe editing guardrails for JLCEDA Pro (`origin === "cli"` session whitelist, pre-edit `lceda-online-snapshot/1` baseline with `baselineComplete`, mid-capture focus-drift detection, atomic PCB `--tx-pcb` command-group transactions with rollback, application-layer static safety checks, and Windows PowerShell stdout capture compatibility).
+- **`lceda-pcb-review`** — Evidence-driven **4-stage schematic & PCB review SOP** supporting both live desktop extraction (`DMT_Board` multi-board mapping) and standalone offline `.eprj3` / `.esch2` / `.epcb2` V3 log parsing (`|||` & keyed `PAD_NET`), five-state cross-verified completeness gating, deterministic mechanical audit (bidirectional SCH↔PCB diff, duplicate/cross-device refdes, USB Type-C connector CC/5.1 kΩ Rd, I2C pull-ups, copper track & arc DFM, JLCPCB 2/4/6-layer baselines with honest `UNVERIFIED` for 8+ layers), Datasheet pin-by-pin matrix skeleton, Layout/SI/PI/Thermal/DFM checklists, and target-verified `markers/<board-key>.json` canvas highlighting.
+
+---
+
+## 解决什么痛点？
+
+| 常见 AI 裸操作风险 | 本套 Skill 的工程护栏 |
+| :--- | :--- |
+| 随手调用 `session close` 直接销毁用户 GUI 窗口、丢失未保存改动 | 严格白名单，仅允许关闭 `origin === "cli"` 会话，绝不触碰用户手动打开的窗口 |
+| Windows PowerShell 5.1 直接捕获 `lceda-pro` 输出得到空字符串 | 底层通过 Node `spawnSync` 调用 CLI，彻底规避 PowerShell 重定向空输出问题 |
+| 改图出错半途中断，画布残留脏走线/脏过孔 | `--tx-pcb` 包裹 PCB 命令组事务，抛错或业务返回 `false` 均自动回滚并显式报错 |
+| 缺飞线/未跑完 DRC/缺网表时 AI 仍误判“可以投板” | 五态证据交叉防伪门控：不盲信元数据，实查文件存在性、`pcbCount`、DRC 自洽性与飞线分页完整性 |
+| 仅凭单张截图或经验猜芯片引脚，直接放行导致烧板 | 强制四阶段 SOP（机械预检 → 原厂 Datasheet 逐脚核对 → 双证据 Layout/SI/PI/DFM → 分级报告） |
+
+---
+
+## 核心能力速览
+
+### 1. `lceda-online-edit`（在线读图、批注与安全改图）
+- **保护用户 GUI 会话**：`close` 命令强制校验 `origin === "cli"`，杜绝误关用户窗口或重复 `sessionId` 歧义。
+- **改前快照与完整性门控**：落盘 `lceda-online-snapshot/1` 基线并输出 `baselineComplete` 状态。
+- **激活校验与中途焦点防漂移**：切换文档后校验 `tabId`、`waitForDocumentReady` 与 `uuid`，关键异步步骤前后持续执行 `__assertStillActive()` 并显式回报 `focusRestore`。
+- **PCB 原子事务与一致性屏障**：支持 `--tx-pcb` 命令组事务（业务失败、提交失败、回滚失败显式上报），配合 SCH `waitForAllDocsConsistent()` 一致性屏障。
+- **应用层静态护栏**：公开入口 `invokeCode()` 无绕过参数，拦截下单 API、动态属性/Unicode 转义/解构/反射绕过，以及未显式授权的破坏性 API。
+- **画布高亮标定**：`mark` / `unmark` 支持按 `target.documentUuid` 实时解析最新 `tabId`，不依赖可能过期的历史 `tabId`。
+
+### 2. `lceda-pcb-review`（四阶段深度审板 SOP）
+- **双源采集（`lceda-review-bundle/2`）**：
+  - **在线模式**：通过 `DMT_Board.getAllBoardsInfo()` 建立多板与所属原理图映射，逐页/逐板隔离采集，追踪逐器件封装焊盘失败数（`padFetchSummary`）。
+  - **离线模式**：独立只读解析 `.eprj3` / `.esch2` / `.epcb2` V3 增量日志（严格区分官方删除 `||""` / 带尾随 `|` 的 `|||` 空记录与截断损坏行 `||`），完整保留同编号多物理焊盘冲突 `physicalPads`。
+- **五态证据交叉防伪门控**：核验真实文件存在性、`meta.schema`、`meta.pcbCount`、SCH DRC 状态、PCB DRC `state`/`totalCount`/`violations` 一致性及飞线 `total`/`hasMore`/`items` 一致性。
+- **确定性机械预检（Stage 1）**：
+  - 双向 SCH↔PCB 差异、重复位号与跨型号冲突、PCB 端 `anomalies` 消费；
+  - USB Type-C 连接器角色限定 CC 检查与无源 Sink `5.1 kΩ` Rd 阻值核验；
+  - I2C 上拉电阻阻值检查（区分毫欧 `4m7` 与兆欧 `4M7`）；
+  - 铜层走线与圆弧 DFM、嘉立创 2/4/6 层三档工艺基线（`0.15/0.25 mm` 过孔归为经济档 `P1` 而非无法制造的 `P0`，8+ 层与未知叠层诚实标为 `UNVERIFIED`）；
+  - 违规坐标精准对齐最差（最小尺寸）图元，路径穿越防护（`assertPathWithin`），复用输出目录前自动清理旧 `markers/*.json`。
+- **Datasheet 逐脚矩阵与报告模板（Stage 2–4）**：生成 `datasheet-pin-matrix-skeleton.md`、分级 Markdown/JSON 报告及按板隔离的 `markers/<board-key>.json`（仅附 `projectUuid` / `documentUuid`）。
+
+---
+
+## 环境要求与安装
+
+- **Node.js**：`>= 18`（使用内置 `node:test` 运行回归测试）
+- **嘉立创 EDA 专业版桌面客户端**：
+  - 基础 API（命令组 / DRC / 飞线 / 叠层）：`>= 4.1.94`
+  - 完整能力（重叠检测 / 文档一致性屏障）：`>= 4.1.118`
+
+### 安装与触发示例
+
+将两个 Skill 目录复制到你的 Agent Skills 目录（默认 `~/.agents/skills/`；如使用 Claude Code 专属目录，可替换为 `~/.claude/skills/`）：
+
+**macOS / Linux：**
+```bash
+git clone https://github.com/Yvainekuozyx-la/lceda-pro-skills.git
+mkdir -p ~/.agents/skills
+cp -r lceda-pro-skills/lceda-online-edit ~/.agents/skills/
+cp -r lceda-pro-skills/lceda-pcb-review ~/.agents/skills/
+```
+
+**Windows PowerShell：**
+```powershell
+git clone https://github.com/Yvainekuozyx-la/lceda-pro-skills.git
+New-Item -ItemType Directory -Force -Path "$HOME\.agents\skills" | Out-Null
+Copy-Item -Recurse -Force .\lceda-pro-skills\lceda-online-edit "$HOME\.agents\skills\"
+Copy-Item -Recurse -Force .\lceda-pro-skills\lceda-pcb-review "$HOME\.agents\skills\"
+```
+
+**安装后直接对 AI 说（自然语言触发示例）：**
+- *“检查我当前打开的嘉立创 EDA 工程，列出全部板卡和原理图页，不要改图、不要关窗口。”*
+- *“帮我对这块 PCB 做投板前四阶段深度审板，按嘉立创 2 层经济工艺检查，列出 BLOCKER/P0/P1。”*
+- *“在改图前先做快照，然后把我要改的走线包进 PCB 原子事务里执行，完成后复核。”*
+- *“把审计出来的 P0/P1 问题坐标高亮标定到当前 PCB 画布上。”*
+
+---
+
+## 真机实测输出示例
+
+以下摘自 **`JLCEDA Pro 4.1.128.eafc08c8`** 无头 CLI 会话对多器件工程 `blink.eprj3`（`J1`、`R1`、`D1`、6 焊盘、9 段走线、2 过孔）执行 `extract-bundle` + `audit-bundle` 后的真实 Stage 1 输出：
+
+```markdown
+# Stage 1 确定性机械审计摘要 — blink
+
+- **Run ID**：`00b9919e-70a3-4a86-9ebc-fbd6f4b343a5` | **来源**：`online-cli` | **范围**：`full` | **工艺基线**：`jlc-basic`（JLCPCB public capabilities (standard FR4 1oz), 2026-12）
+- **统计**：原理图页 `1/1` | 器件 `3` | 网络 `3` | 关键 IC `0` | 已审 PCB `1/1`
+- **分级计数**：`BLOCKER: 0` | `P0: 1` | `P1: 0` | `P2: 0` | `INFO: 1`
+- **Stage 1 预检结论**：**`BLOCKED`**
+
+## 各板卡独立结论
+
+| 板卡名称 | Board UUID | 铜层 | 状态 | BLOCKER | P0 | P1 | 结论 |
+| :--- | :--- | :--- | :--- | ---: | ---: | ---: | :--- |
+| PCB1 | `d7d7a08e0a7f1c51` | 2 | COMPLETE | 0 | 1 | 0 | `BLOCKED` |
+
+### [INFO-01] (INFO / SMT_BOM / MISSING_LCSC_PART / 置信度:HIGH) 3 个拟贴装 BOM 器件缺少 LCSC 料号
+- **证据锚点**：D1, J1, R1
+
+### [P0-02] (P0 / PCB_DRC / PCB_DRC_VIOLATIONS / 置信度:HIGH) [PCB1] PCB DRC 存在 1 项违规
+- **证据锚点**：pcb-drc.json: totalCount=1, violations=1, groups=[...{"name":"Netlist Error","count":1}]
+```
+
+同时在 `FullSmokeBoard.eprj3` 上完成 `--tx-pcb` **真实原子事务提交 + 双路径回滚**实测：
+- **提交**：成功创建并持久化 2 铜线 + 2 过孔 + 2 焊盘（`committed: true`）。
+- **抛错回滚 & `return false` 回滚**：组内已创建图元后抛错或返回 `false`（触发 `TX_BUSINESS_FAILURE`），回读确认精确回到先前 2 线 2 孔 2 焊盘，零脏残留。
+- **DFM 分级与画布标定**：正确将 `6/9.8 mil`（约 `0.15/0.25 mm`）过孔归为 `P1` 经济档、`4 mil` 过孔与 `2.5 mil` 铜线归为 `P0`，并将 7 个真实问题坐标实时绘制到画布后清除。
+
+---
+
+## 快速命令行参考
+
+```bash
+# 1. 环境体检与会话列表
+node ~/.agents/skills/lceda-online-edit/scripts/lceda-ctl.mjs doctor
+node ~/.agents/skills/lceda-online-edit/scripts/lceda-ctl.mjs sessions
+
+# 2. 在线全量采集审查包（纯只读）
+node ~/.agents/skills/lceda-pcb-review/scripts/extract-bundle.mjs --session <sessionId> --out ./review-bundle
+
+# 3. 离线 .eprj3 目录只读采集
+node ~/.agents/skills/lceda-pcb-review/scripts/extract-bundle.mjs --eprj3 <projectDir> --out ./review-bundle
+
+# 4. 运行确定性机械审计
+node ~/.agents/skills/lceda-pcb-review/scripts/audit-bundle.mjs --bundle ./review-bundle --out ./audit --layers 2 --profile jlc-basic
+
+# 5. 按目标 UUID 高亮标定 / 清除标定
+node ~/.agents/skills/lceda-online-edit/scripts/lceda-ctl.mjs mark --session <sessionId> --file ./audit/markers/<board-key>.json
+node ~/.agents/skills/lceda-online-edit/scripts/lceda-ctl.mjs unmark --session <sessionId>
+```
 
 ---
 
@@ -34,86 +179,27 @@ lceda-pro-skills/
 
 ---
 
-## 核心特性
-
-### 1. `lceda-online-edit`
-- **保护用户 GUI 会话**：`session close` 严格白名单，仅允许关闭 `origin === "cli"` 会话，绝不销毁用户手动打开的窗口。
-- **改前快照与完整性门控**：落盘 `lceda-online-snapshot/1` 基线并输出 `baselineComplete` 状态。
-- **激活校验与中途焦点防漂移**：切换文档后校验 `tabId`、`waitForDocumentReady` 与 `uuid`，关键异步步骤前后持续检测 `__assertStillActive()` 并显式回报 `focusRestore`。
-- **PCB 原子事务与一致性屏障**：支持 `--tx-pcb` 命令组事务（业务失败/提交失败/回滚失败显式报错）。
-- **应用层静态护栏**：拦截下单 API、动态属性/Unicode 转义/解构/反射绕过，以及未显式授权的破坏性 API。
-- **Windows PowerShell 兼容**：底层使用 Node `spawnSync` 捕获 `lceda-pro` stdout，规避 PowerShell 5.1 重定向为空的问题。
-
-### 2. `lceda-pcb-review`
-- **双源采集（`lceda-review-bundle/2`）**：
-  - 在线模式：通过 `DMT_Board.getAllBoardsInfo()` 建立多板与所属原理图映射，逐页/逐板隔离采集，追踪逐器件封装焊盘失败数。
-  - 离线模式：独立只读解析 `.eprj3` / `.esch2` / `.epcb2` V3 增量日志（严格区分官方删除 `||""` 与截断损坏行），完整保留多焊盘冲突 `physicalPads`。
-- **五态证据交叉防伪门控**：不盲信元数据，交叉核验真实文件存在性、`meta.pcbCount`、SCH/PCB DRC 一致性、飞线 `total/hasMore/items` 一致性。
-- **确定性机械预检**：双向 SCH↔PCB 差异、重复位号/跨型号冲突、Type-C CC 连接器角色限定与 5.1 kΩ Rd 阻值检查、I2C 上拉检查、铜层走线与圆弧 DFM、嘉立创 2/4/6 层三档工艺基线（`0.15/0.25 mm` 过孔归为经济档 `P1`，8+ 层/未知叠层诚实标为 `UNVERIFIED`）。
-- **目标核验画布标定**：输出按板隔离的 `markers/<board-key>.json`（仅附 `projectUuid` / `documentUuid`，不固化过期 `tabId`）。
-
----
-
-## 环境要求与安装
-
-- **Node.js**：>= 18（使用内置 `node:test` 运行回归测试）
-- **嘉立创 EDA 专业版桌面客户端**：
-  - 基础 API（命令组/DRC/飞线/叠层）：`>= 4.1.94`
-  - 完整能力（重叠检测/文档一致性屏障）：`>= 4.1.118`
-
-将本仓库中的两个目录复制到你的 Agent Skills 目录（例如 `~/.agents/skills/`）：
-
-```bash
-git clone https://github.com/Yvainekuozyx-la/lceda-pro-skills.git
-cp -r lceda-pro-skills/lceda-online-edit ~/.agents/skills/
-cp -r lceda-pro-skills/lceda-pcb-review ~/.agents/skills/
-```
-
-Windows PowerShell：
-
-```powershell
-git clone https://github.com/Yvainekuozyx-la/lceda-pro-skills.git
-Copy-Item -Recurse -Force .\lceda-pro-skills\lceda-online-edit "$HOME\.agents\skills\"
-Copy-Item -Recurse -Force .\lceda-pro-skills\lceda-pcb-review "$HOME\.agents\skills\"
-```
-
----
-
-## 快速使用
-
-```bash
-# 1. 环境体检与会话列表
-node ~/.agents/skills/lceda-online-edit/scripts/lceda-ctl.mjs doctor
-node ~/.agents/skills/lceda-online-edit/scripts/lceda-ctl.mjs sessions
-
-# 2. 在线全量采集审查包（纯只读）
-node ~/.agents/skills/lceda-pcb-review/scripts/extract-bundle.mjs --session <sessionId> --out ./review-bundle
-
-# 3. 离线 .eprj3 目录只读采集
-node ~/.agents/skills/lceda-pcb-review/scripts/extract-bundle.mjs --eprj3 <projectDir> --out ./review-bundle
-
-# 4. 运行确定性机械审计
-node ~/.agents/skills/lceda-pcb-review/scripts/audit-bundle.mjs --bundle ./review-bundle --out ./audit --layers 2 --profile jlc-basic
-```
-
----
-
 ## 运行单元测试
 
 ```bash
 node --test lceda-online-edit/test/lceda-ctl.test.mjs lceda-pcb-review/test/review-pipeline.test.mjs
 ```
 
-> **验证状态说明**：
-> - **已实测通过（单元测试）**：两套 Skill 的离线逻辑、V3 解码、静态护栏、五态证据门控、多板隔离与回归测试已全部通过本地 `node --test`（**19/19 PASS**）。
-> - **已实测通过（`JLCEDA Pro 4.1.128.eafc08c8` 真机无头 CLI 联调，`HALF_OFFLINE` 模式）**：
->   - **基础全链路（`SmokeBoard`）**：`doc` → `doctor` → `sessions` → `inspect` → `snapshot`（`baselineComplete: true`，产出原理图与 PCB 截图）→ `extract-bundle` → `audit-bundle`（正确阻断空网表）→ `mark`/`unmark` → `close --destroy`。
->   - **PCB 原子事务与双路径回滚（`FullSmokeBoard`）**：`--tx-pcb` 成功提交 2 线 + 2 孔 + 2 焊盘（`committed: true`）；随后分别执行**抛错回滚**（组内已创建至 3 线 3 孔后抛错）与 **`return false` 回滚**（触发 `TX_BUSINESS_FAILURE`），回读确认精确回到 2 线 2 孔 2 焊盘，完整保留先前提交且零脏残留；同时验证了 `extract-bundle` → `audit-bundle` 对 `0.15/0.25 mm` 过孔分级为 `P1` 经济档、对 `4 mil` 过孔与 `2.5 mil` 铜线分级为 `P0`，并将 7 个问题坐标实时标定到画布后清除。
->   - **多器件带封装焊盘审板（`blink.eprj3`）**：在线提取 `schNetlist`（3 器件 / 3 网络）、`pcbNetlist`（3 器件，SCH↔PCB 6 脚零差异）、封装级 `componentPads`（`COMPLETE`，6/6 焊盘，0 失败）、9 段走线、2 过孔、`schConsistent`/`schDrc`/`pcbDrc`/`ratlines` 全 `COMPLETE`，零 `BLOCKER` 零误报；离线 `.eprj3` 提取正确解码官方 `PAD_NET` 且修复了真实 `.epcb2` 带尾随 `|` 的空正文记录（`|||`, `parseErrorCount: 0`）。
-> - **待进一步验证**：真实 `ONLINE` 云端模式工程联调与复杂多板（2+ 块 PCB 含独立子原理图）真机实测。
+---
+
+## 验证状态矩阵
+
+| 验证维度 | 状态 | 说明 |
+| :--- | :---: | :--- |
+| 单元测试与对抗回归（`node --test`） | **✅ 已实测通过（19/19）** | 覆盖静态护栏绕过、焦点漂移、五态证据防伪、多物理焊盘冲突、V3 `\|\|\|` 与截断行区分、8 层/未知叠层、圆弧 DFM、Type-C CC/Rd、路径穿越阻断与旧 Marker 清理 |
+| 基础真机无头链路（`SmokeBoard`） | **✅ 已实测通过** | `JLCEDA Pro 4.1.128.eafc08c8`（`HALF_OFFLINE`）：`doc` → `doctor` → `sessions` → `inspect` → `snapshot`（`baselineComplete: true` + 双截图）→ `extract-bundle` → `audit-bundle` → `mark`/`unmark` → `close --destroy` |
+| PCB 原子事务与双路径回滚（`FullSmokeBoard`） | **✅ 已实测通过** | 提交 2 线 2 孔 2 焊盘；抛错与 `return false` 双路径回滚后精确保持原状；`0.15/0.25 mm` 过孔分级与 7 坐标画布标定通过 |
+| 多器件带封装焊盘审板（`blink.eprj3`） | **✅ 已实测通过** | 在线 `schNetlist`/`pcbNetlist` 6 脚零差异、`componentPads` 6/6 `COMPLETE`、`schConsistent`/`schDrc`/`pcbDrc`/`ratlines` 全 `COMPLETE`；离线 `.epcb2` 正确解码 `PAD_NET`（`parseErrorCount: 0`） |
+| 真实 `ONLINE` 云端模式工程联调 | **⏳ 待进一步验证** | 当前真机实测均在 `HALF_OFFLINE` 无头 CLI 会话下完成，尚未接入真实 `ONLINE` 云端工程 |
+| 复杂多板（2+ 块 PCB 含独立子原理图）真机实测 | **⏳ 待进一步验证** | 多板映射与隔离逻辑已通过单元测试，待真实多板工程复测 |
 
 ---
 
 ## License
 
-MIT
+[MIT](LICENSE)
