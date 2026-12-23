@@ -106,8 +106,11 @@ node --test lceda-online-edit/test/lceda-ctl.test.mjs lceda-pcb-review/test/revi
 
 > **验证状态说明**：
 > - **已实测通过（单元测试）**：两套 Skill 的离线逻辑、V3 解码、静态护栏、五态证据门控、多板隔离与回归测试已全部通过本地 `node --test`（**19/19 PASS**）。
-> - **已实测通过（桌面客户端真机冒烟联调）**：已在 **`JLCEDA Pro 4.1.128.eafc08c8`**（`HALF_OFFLINE` 无头 CLI 会话 + 临时 `.eprj3` 空白工程 `SmokeBoard`）跑通全链路只读指令：`doc` → `doctor` → `sessions` → `inspect` → `snapshot`（`baselineComplete: true`，产出原理图与 PCB 截图）→ `extract-bundle`（`lceda-review-bundle/2`，`schConsistent` / `schDrc` / `pcbDrc` / `ratlines` 全 `COMPLETE`，`focusRestore.restored: true`）→ `audit-bundle`（正确阻断空网表 `BLOCKED`）→ `mark` / `unmark`（按 `documentUuid` 实时解析 `tabId`）→ `close --destroy`。离线 `.eprj3` 实测还发现了真实 `.epcb2` 中带尾随 `|` 的空正文记录（`|||`，如 `NET` / `RULE_SELECTOR`），已修复并补充回归测试（`parseErrorCount: 0`）。
-> - **待进一步验证**：多器件真实 `ONLINE` 云端工程联调、复杂多板带封装焊盘的完整审板与 PCB 事务写操作回滚实测。
+> - **已实测通过（`JLCEDA Pro 4.1.128.eafc08c8` 真机无头 CLI 联调，`HALF_OFFLINE` 模式）**：
+>   - **基础全链路（`SmokeBoard`）**：`doc` → `doctor` → `sessions` → `inspect` → `snapshot`（`baselineComplete: true`，产出原理图与 PCB 截图）→ `extract-bundle` → `audit-bundle`（正确阻断空网表）→ `mark`/`unmark` → `close --destroy`。
+>   - **PCB 原子事务与双路径回滚（`FullSmokeBoard`）**：`--tx-pcb` 成功提交 2 线 + 2 孔 + 2 焊盘（`committed: true`）；随后分别执行**抛错回滚**（组内已创建至 3 线 3 孔后抛错）与 **`return false` 回滚**（触发 `TX_BUSINESS_FAILURE`），回读确认精确回到 2 线 2 孔 2 焊盘，完整保留先前提交且零脏残留；同时验证了 `extract-bundle` → `audit-bundle` 对 `0.15/0.25 mm` 过孔分级为 `P1` 经济档、对 `4 mil` 过孔与 `2.5 mil` 铜线分级为 `P0`，并将 7 个问题坐标实时标定到画布后清除。
+>   - **多器件带封装焊盘审板（`blink.eprj3`）**：在线提取 `schNetlist`（3 器件 / 3 网络）、`pcbNetlist`（3 器件，SCH↔PCB 6 脚零差异）、封装级 `componentPads`（`COMPLETE`，6/6 焊盘，0 失败）、9 段走线、2 过孔、`schConsistent`/`schDrc`/`pcbDrc`/`ratlines` 全 `COMPLETE`，零 `BLOCKER` 零误报；离线 `.eprj3` 提取正确解码官方 `PAD_NET` 且修复了真实 `.epcb2` 带尾随 `|` 的空正文记录（`|||`, `parseErrorCount: 0`）。
+> - **待进一步验证**：真实 `ONLINE` 云端模式工程联调与复杂多板（2+ 块 PCB 含独立子原理图）真机实测。
 
 ---
 
