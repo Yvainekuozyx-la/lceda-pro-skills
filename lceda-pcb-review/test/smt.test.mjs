@@ -106,7 +106,7 @@ test('JLCPCB official preview landmark replay before and after correction',()=>{
 function fixture(){
   const audit={design:{board:'fixture',revision:'A',profile:'test'},status:'FILES_ALIGNED',issues:[],checklist:[{ref:'U1'}],details:[{ref:'U1',lcsc:[null,null,null,'C123'],
     footprint:'demo',cpl:{layer:'Top'},calibration:{source:'fixture',sign:1,zeroDeg:90}}]};
-  const data={stage:'ENGINEERING',board:'fixture',revision:'A',profile:'test',image:'fixture.png',parts:{U1:{
+  const data={stage:'ENGINEERING',confirmation:{mode:'MANUAL',status:'APPROVED',source:'fixture receipt',revision:'A',board:'fixture',image:'fixture.png'},board:'fixture',revision:'A',profile:'test',image:'fixture.png',parts:{U1:{
     pad:[20,20],part:[20,20],pin1:[10,30],pad1:[10,30],registered:true,tolerancePx:2,polarized:true,
     datasheet:'fixture p1',feed:'right',mark:'dot',table:tape,mpn:'NE555DR',package:'SOIC',pins:8,
     reviewer:'tester',confirmed:true,reviewedRevision:'A',pcbView:'fixture',orientationEvidence:'fixture',
@@ -132,4 +132,21 @@ test('missing evidence, changed revision, part mismatch or failed audit cannot t
   }
   assert.equal(review(audit,{...data,board:'other'}).status,'BLOCKED');
   assert.equal(review({...audit,status:'BLOCKED'},data).status,'BLOCKED');
+});
+
+test('engineering view alone, timeout or mismatched receipt cannot approve a library update',()=>{
+  const {audit,data}=fixture();
+  for(const change of [{mode:'AUTO'},{mode:'UNKNOWN'},{status:'PENDING'},{status:'CHANGES_REQUESTED'},
+    {source:''},{board:'other'},{revision:'B'},{image:'old.png'}]){
+    const result=review(audit,{...data,confirmation:{...data.confirmation,...change}});
+    assert.equal(result.status,'BLOCKED');
+    assert.equal(result.additions.length,0);
+  }
+  assert.equal(review(audit,{...data,confirmation:null}).status,'BLOCKED');
+});
+test('incomplete or duplicated checklist blocks partial export',()=>{
+  const {audit,data}=fixture();
+  const missing={...audit,details:[...audit.details,{...audit.details[0],ref:'U2'}]};
+  assert.equal(review(missing,data).status,'BLOCKED');
+  assert.equal(review({...audit,checklist:[...audit.checklist,...audit.checklist]},data).status,'BLOCKED');
 });

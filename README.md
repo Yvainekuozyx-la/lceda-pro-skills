@@ -10,7 +10,7 @@
 
 [![JLCEDA Pro](https://img.shields.io/badge/JLCEDA_Pro-%3E%3D_4.1.94_(Full_4.1.118%2B)-2563EB)](#环境要求与安装)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D_18-339933?logo=node.js&logoColor=white)](#环境要求与安装)
-[![Tests](https://img.shields.io/badge/Unit_Tests-35%2F35_Passing-16A34A)](#运行单元测试)
+[![Tests](https://img.shields.io/badge/Unit_Tests-37%2F37_Passing-16A34A)](#运行单元测试)
 [![Agents](https://img.shields.io/badge/Skills-Antigravity_%C2%B7_Codex_%C2%B7_Claude_Code-7C3AED)](#安装与触发示例)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B)](LICENSE)
 
@@ -80,7 +80,7 @@ node lceda-pcb-review/scripts/audit-smt.mjs --board bundle/boards/01-PCB1 --sch 
 
 ### 从预览到生产确认
 
-按 [官方零度依据和实操示例](lceda-pcb-review/references/placement.md) 记录包装信息和图像位置。视觉 Agent 读图，脚本对比中心偏差及 1 脚象限。普通预览只筛查问题。工程确认资料、原始审计和人工确认都齐全时可导出下一版旋转库。
+按 [官方零度依据和实操示例](lceda-pcb-review/references/placement.md) 记录包装信息和图像位置。视觉 Agent 读图，脚本对比中心偏差及 1 脚象限。普通预览只筛查问题。工程确认资料、完整逐位号清单、原始审计和同版人工确认凭据都齐全时可导出下一版旋转库。
 
 ```bash
 node lceda-pcb-review/scripts/review-placement.mjs --audit audit.json --evidence evidence.json --save next.json
@@ -220,7 +220,7 @@ node --test lceda-online-edit/test/lceda-ctl.test.mjs lceda-pcb-review/test/revi
 
 | 验证维度 | 状态 | 说明 |
 | :--- | :---: | :--- |
-| 单元测试与对抗回归（`node --test`） | **✅ 已实测通过（35/35）** | 覆盖 SMT 编码、位号、数量、料号、位置与角度、静态护栏绕过、焦点漂移、五态证据防伪、多物理焊盘冲突、V3 `\|\|\|` 与截断行区分、8 层/未知叠层、圆弧 DFM、Type-C CC/Rd、路径穿越阻断与旧 Marker 清理 |
+| 单元测试与对抗回归（`node --test`） | **✅ 已实测通过（37/37）** | 覆盖 SMT 编码、位号、数量、料号、位置与角度、静态护栏绕过、焦点漂移、五态证据防伪、多物理焊盘冲突、V3 `\|\|\|` 与截断行区分、8 层/未知叠层、圆弧 DFM、Type-C CC/Rd、路径穿越阻断与旧 Marker 清理 |
 | 基础真机无头链路（`SmokeBoard`） | **✅ 已实测通过** | `JLCEDA Pro 4.1.128.eafc08c8`（`HALF_OFFLINE`）：`doc` → `doctor` → `sessions` → `inspect` → `snapshot`（`baselineComplete: true` + 双截图）→ `extract-bundle` → `audit-bundle` → `mark`/`unmark` → `close --destroy` |
 | PCB 原子事务与双路径回滚（`FullSmokeBoard`） | **✅ 已实测通过** | 提交 2 线 2 孔 2 焊盘；抛错与 `return false` 双路径回滚后精确保持原状；`0.15/0.25 mm` 过孔分级与 7 坐标画布标定通过 |
 | 多器件带封装焊盘审板（`blink.eprj3`） | **✅ 已实测通过** | 在线 `schNetlist`/`pcbNetlist` 6 脚零差异、`componentPads` 6/6 `COMPLETE`、`schConsistent`/`schDrc`/`pcbDrc`/`ratlines` 全 `COMPLETE`；离线 `.epcb2` 正确解码 `PAD_NET`（`parseErrorCount: 0`） |

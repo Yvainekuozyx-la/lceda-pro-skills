@@ -5,6 +5,16 @@
 - [嘉立创坐标说明](https://www.jlc.com/portal/q7i53182.html) 和 [JLCPCB 确认说明](https://jlcpcb.com/help/article/how-to-check-and-confirm-parts-placement-before-assembly) 区分自动预览与工程处理后的确认资料。普通预览即使修正也标 PREVIEW。仅同版且明确用于生产确认的工程图可标 ENGINEERING。
 - [官方图例](https://github.com/JLCPCB/JLCPCB-SMT-Assembly-Components-orientation-fix) 的 U1 角度差和 R2 坐标差仅用于回归，不能推广为通用偏移。未附完整工厂偏移表。
 
+## 人工确认凭据 / Manual confirmation
+
+[官方说明](https://jlcpcb.com/help/article/how-to-check-and-confirm-parts-placement-before-assembly) 允许部分订单超时后自动确认。进入生产、DFM 页面、已匹配物料和待确认截图均不能证明用户亲自同意。旧文件缺 confirmation 时阻塞，禁止自动补填。逐项核对原始确认记录和最终图版，改版后重新确认。使用脱敏本地引用，不提交客户文件。
+
+For ENGINEERING, provide the following top-level object only after checking explicit human approval. Use MANUAL and APPROVED only when documented. Match board, revision and image exactly. The script checks supplied metadata and cannot authenticate a receipt. Missing, automatic or pending approval blocks export.
+
+```json
+{"confirmation":{"mode":"UNKNOWN","status":"PENDING","source":"","board":"demo","revision":"A","image":"final.png"}}
+```
+
 ## 操作步骤 / Workflow
 
 1. 在 rules.json 填写 board、revision、profile，对应板、装配版本和工艺库版本。运行 audit-smt.mjs 保存 JSON。每次改版重新采集。

@@ -1,5 +1,10 @@
 # 更新日志 / Changelog
 
+## 2026-12-27 · 入库修复 / Calibration export fix
+
+- 工程确认须有同板、同版本、同图的人工确认凭据。自动确认、待确认、清单重复或漏项阻塞导出。旧记录缺凭据需重新核实。
+- Require matching manual approval metadata and a complete checklist. Reject automatic approval, pending reviews, missing references and duplicates. Existing evidence requires a receipt before export.
+
 ## 2026-12-27 · 工程确认 / Engineering evidence
 
 - 增加官方零度依据、编带行解析、图像标记核对、预览分级及人工确认后导出校准记录。新增五项回归，包含官方预览案例。

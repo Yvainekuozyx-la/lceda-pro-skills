@@ -38,6 +38,15 @@ export function compare(v) {
 export function review(report,evidence,library=[]) {
   check(['PREVIEW','ENGINEERING'].includes(evidence.stage)&&text(evidence.image),'Missing stage or image');
   check(Array.isArray(library)&&Array.isArray(report.checklist)&&report.checklist.length,'Invalid inputs');
+  const receipt=evidence.confirmation;
+  const approved=receipt?.mode==='MANUAL' && receipt.status==='APPROVED' &&
+    text(receipt.source) && receipt.revision===evidence.revision &&
+    receipt.board===evidence.board && receipt.image===evidence.image;
+  const listed=new Set(report.checklist.map(x=>x.ref));
+  const required=report.details.filter(x=>!['DNP','MECHANICAL'].includes(x.exclude));
+  const complete=listed.size===report.checklist.length && required.length===listed.size &&
+    new Set(required.map(x=>x.ref)).size===required.length &&
+    required.every(x=>text(x.ref) && listed.has(x.ref));
   const results=[], additions=[];
   for(const item of report.checklist){
     const ref=item.ref, v=evidence.parts?.[ref]??{};
@@ -48,6 +57,8 @@ export function review(report,evidence,library=[]) {
       !(q || text(v.manualPackaging)))) checks.push('PACKAGING_UNVERIFIED');
     if(v.polarized && v.table && (!q || (v.quadrant && v.quadrant!==q))) checks.push('PACKAGE_ROW_CONFLICT');
     if(evidence.stage==='PREVIEW') checks.push('REFERENCE_ONLY');
+    else if(!approved) checks.push('MANUAL_RECEIPT_REQUIRED');
+    if(!complete) checks.push('CHECKLIST_MISMATCH');
     if(!text(evidence.revision)||!text(evidence.board)||!text(evidence.profile)||
       !text(v.reviewer)||v.confirmed!==true||v.reviewedRevision!==evidence.revision||
       !text(v.pcbView)||!text(v.orientationEvidence)) checks.push('CONFIRMATION_REQUIRED');

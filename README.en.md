@@ -61,7 +61,7 @@ Set verified only after independent confirmation with a recorded source. Match t
 
 ## From preview to engineering confirmation
 
-Follow the [evidence example and official sources](lceda-pcb-review/references/placement.md). A vision agent supplies registered landmarks. The checker compares centers and pin quadrants and extracts the pin quadrant from TI-style tape rows. PREVIEW cannot teach the library. ENGINEERING needs matching design metadata, independent calibration and explicit human confirmation. Optional --save creates a new file. Include --library old.json to retain previous entries.
+Follow the [evidence example and official sources](lceda-pcb-review/references/placement.md). A vision agent supplies registered landmarks. The checker compares centers and pin quadrants and extracts the pin quadrant from TI-style tape rows. PREVIEW cannot teach the library. ENGINEERING needs matching design metadata, independent calibration and explicit human confirmation. Supply the matching confirmation object and complete checklist. Timeout approval and pending reviews are blocked. Optional --save creates a new file. Include --library old.json to retain previous entries.
 
 ```bash
 node lceda-pcb-review/scripts/review-placement.mjs --audit audit.json --evidence evidence.json --save next.json
