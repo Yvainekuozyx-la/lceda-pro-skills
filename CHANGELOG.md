@@ -2,6 +2,8 @@
 
 ## 2026-12-27 · 桌面复核 / Client replay
 
+- 新增中文技能触发说明。Windows 上实测反重力 2.43.1 空白窗口刷新后可见新版简介。Verified Antigravity picker metadata after refreshing a blank window on Windows.
+
 - 解析封装与器件文档，分离封装过孔，修正底层变换，按板对照焊盘及网络。对明确的分立 MOS 和连接器减少 IC 去耦误报。
 - Compare client and V3 pad anchors, normalize equivalent rotations, report canvas-relative Mid and Ref differences and flag non-SMD rows. Keep client DRC and manual production approval separate.
 - 桌面 4.1.128 副本验证提交、回滚与恢复。三块设计共 379 焊盘。52 Node + 4 Python tests. No physical assembly or authenticated receipt test.

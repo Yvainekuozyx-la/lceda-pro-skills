@@ -69,6 +69,8 @@ node lceda-pcb-review/scripts/review-placement.mjs --audit audit.json --evidence
 
 ## Client and offline cross-check
 
+In Antigravity, check `/lceda` in a blank conversation. See [update verification](lceda-pcb-review/references/engineering.en.md#verify-an-antigravity-update).
+
 See the [client workflow](lceda-pcb-review/references/engineering.en.md). V3 pad reconstruction includes bottom mirroring and canvas origins. Three designs matched 379 pad anchors within 0.05 mil per axis. A desktop project copy exercised rollback, commit and restore. Non-SMD rows require assembly review. Missing calibration or manual approval still blocks library export. Regression suite includes 52 Node and four Python tests.
 
 ## Engineering review

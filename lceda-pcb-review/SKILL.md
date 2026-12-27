@@ -1,6 +1,6 @@
 ---
 name: lceda-pcb-review
-description: Use when reviewing JLCEDA Pro / EasyEDA Pro schematics or PCBs (嘉立创EDA专业版), checking circuit connections, pinouts, PCB layout, SI/PI, thermal design, DFM, SMT, BOM/CPL 位号、料号、坐标和贴片方向, or fabrication readiness, including online projects and offline .eprj3 folders, .epro2 V3 packages, power budgets, analog checks and incremental review.
+description: 嘉立创专业版审板、V3 焊盘与客户端比对、BOM/CPL 原点核查。Use when reviewing JLCEDA Pro / EasyEDA Pro schematics or PCBs, checking circuit connections, pinouts, PCB layout, SI/PI, thermal design, DFM, SMT, BOM/CPL 位号、料号、坐标和贴片方向, or fabrication readiness, including online projects and offline .eprj3 folders, .epro2 V3 packages, power budgets, analog checks and incremental review.
 ---
 
 # LCEDA Pro Schematic & PCB Deep Review (`lceda-pcb-review`)

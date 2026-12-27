@@ -52,3 +52,7 @@ node lceda-pcb-review/scripts/audit-smt.mjs --board capture/boards/01-PCB1 --sch
 [ESP32-S3](https://github.com/11cookies11/esp32s3-usb-devboard) · [PD exports](https://github.com/ihsan-sa/hwde-boards/tree/74c399456bf01568d588eaf547c1cad205bb5082/PCB-0016-A_pd-trigger-lite) · [JLCPCB preview](https://github.com/JLCPCB/JLCPCB-SMT-Assembly-Components-orientation-fix) · [SMT](placement.md)
 
 ESP32 归档读出 8 页、1 板、45 个器件。PD 板由 KiCad 工程转入，以 LCSC 字段为准，11 个贴装位与 4 个排除位按原生导出约定对齐。另一个 LCSC Part 字段有 6 处差异，采购仍须核实。官方图例只回放标记坐标，不能证明生产确认。
+
+## 反重力更新后如何确认生效
+
+在 Antigravity App 2.43.1 的空白对话输入 `/lceda`，无需发送。若仍显示旧简介，先保存草稿，在空白窗口用 Ctrl+R 刷新，再查列表。实测新版 lceda-pcb-review 简介开头为“嘉立创专业版审板、V3 焊盘与客户端比对、BOM/CPL 原点核查”。列表证明应用已读到新版技能元数据，旧对话的上下文可能仍保留原有指令。若有同名副本，核对[官方技能目录优先级](https://antigravity.google/docs/skills/)。

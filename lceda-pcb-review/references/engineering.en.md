@@ -50,3 +50,7 @@ Match board UUID, components and pad IDs, pin numbers, nets, layers and coordina
 [ESP32-S3](https://github.com/11cookies11/esp32s3-usb-devboard) · [PD exports](https://github.com/ihsan-sa/hwde-boards/tree/74c399456bf01568d588eaf547c1cad205bb5082/PCB-0016-A_pd-trigger-lite) · [JLCPCB preview](https://github.com/JLCPCB/JLCPCB-SMT-Assembly-Components-orientation-fix) · [SMT](placement.md)
 
 ESP32 yielded eight pages, one PCB and 45 parts. The PD KiCad conversion used LCSC and native coordinates for 11 placements and four exclusions. Six alternate LCSC Part fields differed and need procurement review. Preview landmarks do not establish real approval.
+
+## Verify an Antigravity update
+
+In a blank Antigravity App 2.43.1 conversation, type `/lceda` without sending. If the old description persists, save any drafts, refresh the blank window with Ctrl+R and check again. In our Windows test the lceda-pcb-review description then began with “嘉立创专业版审板、V3 焊盘与客户端比对、BOM/CPL 原点核查”. This verifies picker metadata. Existing conversation context can retain older instructions. Check [skill discovery precedence](https://antigravity.google/docs/skills/) for duplicate copies.
