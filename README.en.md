@@ -37,7 +37,7 @@ Use the actual BOM and pick-and-place file (CPL) from the same board revision. T
 node lceda-pcb-review/scripts/audit-smt.mjs --board bundle/boards/01-PCB1 --sch bundle/sch-netlist.json --bom BOM.csv --cpl CPL.csv --rules rules.json
 ```
 
-Use comma or tab separators and UTF-8 or UTF-16LE with a byte order mark. BOM fields include Designator, Quantity and LCSC Part #. Quote grouped designators such as "R1,R2" in comma-separated files. CPL fields are Designator, Mid X, Mid Y (mm), Layer and Rotation (degrees).
+Use comma, semicolon or tab separators and UTF-8 or UTF-16LE with a byte order mark. BOM fields include Designator, Quantity and LCSC Part #. Quote grouped designators such as "R1,R2" in comma-separated files. CPL fields are Designator, Mid X, Mid Y (mm), Layer and Rotation (degrees).
 
 Omit `--rules rules.json` for a first inventory. The [rules example](lceda-pcb-review/references/smt.md) shows how to exclude documented DNP, hand-installed and mechanical items. For each placed reference, supply independent evidence for its XY offsets, rotation sign and zero angle. The expected rotation is `sign × PCB angle + zeroDeg` modulo 360°. Never fit corrections to the file under review.
 
@@ -46,6 +46,18 @@ Omit `--rules rules.json` for a first inventory. The [rules example](lceda-pcb-r
 | 0 | FILES_ALIGNED. Review pin 1, polarity and bottom-side orientation in the actual assembly preview before release. |
 | 1 | BLOCKED. Inspect the JSON issues for conflicts or missing evidence. |
 | 2 | BLOCKED. Check file paths, encoding, headers and input structure. |
+
+### Rotation library and visual checks
+
+Ascending groups such as R01-R03 preserve padding. Add `--checklist review.md` to create a new Markdown checklist. A vision-capable agent should open the PCB view, package drawing and assembly preview, reconcile viewing sides and record pin 1, polarity and connector orientation per reference. Missing evidence stays unverified.
+
+Optional `--library library.json` reads a user-maintained array. Example disabled entry:
+
+```json
+[{"lcsc":"C123","footprint":"DEMO","side":"T","profile":"demo-v1","sign":1,"zeroDeg":0,"verified":false,"source":""}]
+```
+
+Set verified only after independent confirmation with a recorded source. Match the exact part, footprint, side (T/B) and process revision. Add `"profile":"demo-v1","offsets":{"U1":{"dxMm":0,"dyMm":0}}` to rules using actual board offsets. Duplicate matches require review. Explicit per-reference calibration takes priority. No factory library is bundled.
 
 ## Run regression tests
 

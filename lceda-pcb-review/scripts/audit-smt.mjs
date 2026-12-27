@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -17,7 +17,8 @@ function requireData(ok, message) { if (!ok) throw Error(message); }
 // CSV including quoted lists, escaped quotes and embedded newlines.
 function csv(path, fields) {
   const data = read(path).replace(/\r\n?/g, '\n');
-  const separator = data.split('\n',1)[0].includes('\t') ? '\t' : ',';
+  const headerLine = data.split('\n',1)[0].replace(/"(?:[^"]|"")*"/g,'');
+  const separator = headerLine.includes('\t') ? '\t' : headerLine.includes(';') ? ';' : ',';
   requireData(!/[\uFFFD\x00]/.test(data), path+' 请转为 UTF-8');
   const rows = [];
   let row = [], cell = '', quoted = false, closed = false;
@@ -44,7 +45,7 @@ function csv(path, fields) {
   const header = rows.shift().map(x=>norm(x).replace(/\s/g,''));
   const columns = Object.entries(fields).map(([key,aliases])=>{
     const ids = header.flatMap((h,i)=>aliases.split('|').includes(h)?[i]:[]);
-    requireData(ids.length<=1 && (ids.length || ['part','qty','dnp'].includes(key)),path+' 缺列或重列 '+key);
+    requireData(ids.length<=1 && (ids.length || ['footprint','part','qty','dnp'].includes(key)),path+' 缺列或重列 '+key);
     return [key,ids[0]];
   });
   return rows.map((r,i)=>{
@@ -53,10 +54,42 @@ function csv(path, fields) {
   });
 }
 
+function expand(value) {
+  const tokens=norm(value).replace(/\s*[-–~～至]\s*/g,'-').split(/[,，;；、\s]+/).filter(Boolean);
+  const refs=[];
+  for (const token of tokens) {
+    const range=/^([A-Z]+)(\d+)-([A-Z]*)(\d+)$/.exec(token);
+    if (!range) {
+      requireData(!token.includes('-'),'Ambiguous reference '+token);
+      refs.push(token);
+      continue;
+    }
+    const [,prefix,start,endPrefix,end]=range;
+    const padded=/^0\d/.test(start) || /^0\d/.test(end);
+    requireData((!endPrefix || prefix===endPrefix) && Number.isSafeInteger(+end) &&
+      +start<=+end && +end-+start<10000 && (!padded || start.length===end.length),
+      'Invalid range '+token);
+    for(let n=+start;n<=+end;n++) refs.push(prefix+String(n).padStart(padded?start.length:1,'0'));
+  }
+  return refs;
+}
+
+// Only reuse orientation. Origin and center offsets are specific to the board.
+function lookup(entries,part,footprint,layer,profile,offset) {
+  if (!/^C\d+$/.test(part) || !footprint || !layer || !profile || !offset) return;
+  const matches=entries.filter(e=>e.verified===true && e.source?.trim() &&
+    norm(e.lcsc)===part && e.footprint===footprint && e.side===layer && e.profile===profile);
+  if(matches.length!==1) return;
+  const {sign,zeroDeg,source}=matches[0];
+  return {sign,zeroDeg,source,dxMm:offset.dxMm,dyMm:offset.dyMm,profile,footprint};
+}
+
 function audit() {
-  const {values:v} = parseArgs({options:Object.fromEntries(['board','sch','bom','cpl','rules'].map(k=>[k,{type:'string'}]))});
+  const {values:v} = parseArgs({options:Object.fromEntries(['board','sch','bom','cpl','rules','library','checklist'].map(k=>[k,{type:'string'}]))});
   for (const k of ['board','bom','cpl']) requireData(v[k],'缺少 --'+k);
   const rules = v.rules ? json(v.rules) : {};
+  const library=v.library ? json(v.library) : [];
+  requireData(Array.isArray(library),"Invalid library");
   const issues = [], details = [];
   const flag = (ref,code,evidence,status='UNVERIFIED')=>issues.push({ref,code,status,evidence});
   function index(rows,key,source) {
@@ -78,9 +111,9 @@ function audit() {
   const sch = net(v.sch ?? join(v.board,'sch-netlist.json'),'SCH');
   const pcb = net(join(v.board,'pcb-netlist.json'),'PCB');
   const geo = index(json(join(v.board,'pcb-geometry.json')).components,'designator','GEOMETRY');
-  const ref = 'DESIGNATOR|DESIGNATORS|REFDES|REFERENCE|位号|元件位号';
-  const bom = index(csv(v.bom,{ref,part:'LCSC|LCSC#|LCSCPART|LCSCPART#|LCSCPARTNUMBER|JLCPCBPART#|SUPPLIERPART|供应商编号|立创编号|嘉立创编号',qty:'QTY|QUANTITY|数量',dnp:'DNP|不贴'}).flatMap(b=>{
-    const refs=b.ref.split(/[,，;；、\s]+/).filter(Boolean);
+  const ref = 'DESIGNATOR|DESIGNATORS|REF|REFERENCES|元件编号|REFDES|REFERENCE|位号|元件位号';
+  const bom = index(csv(v.bom,{ref,footprint:'FOOTPRINT|封装|PACKAGE',part:'LCSC|LCSC#|LCSC料号|立创商城编号|LCSCPART|LCSCPART#|LCSCPARTNUMBER|JLCPCBPART#|SUPPLIERPART|供应商编号|立创编号|嘉立创编号',qty:'QTY|QTYPERBOARD|用量|QUANTITY|数量',dnp:'DNP|不贴'}).flatMap(b=>{
+    const refs=expand(b.ref);
     requireData(refs.length,'BOM 空位号 '+b.record);
     if (b.qty!==undefined && number(b.qty)!==refs.length) flag(b.ref,'BOM_QUANTITY',b,'CONFLICT');
     return refs.map(ref=>({...b,ref}));
@@ -109,7 +142,11 @@ function audit() {
     if (!c || !g) continue;
     if (!side(g.layer) || !side(c.layer)) flag(r,'UNKNOWN_LAYER',d);
     else if (side(g.layer)!==side(c.layer)) flag(r,'SIDE_MISMATCH',d,'CONFLICT');
-    const k=calibration[r];
+    const footprint=s?.footprint || p?.footprint || b?.footprint;
+    d.footprint=footprint;
+    if (new Set([s?.footprint,p?.footprint,b?.footprint].filter(Boolean)).size>1)
+      flag(r,'CHECK_FOOTPRINT',[s?.footprint,p?.footprint,b?.footprint]);
+    const k=calibration[r] ?? lookup(library,ids[3],footprint,side(c.layer),rules.profile,rules.offsets?.[r]);
     const xy=[c.x,c.y].map(x=>number(x.replace(/\s*mm$/i,'')));
     const angle=number(c.angle.replace(/°$/,''));
     if (![...xy,angle,number(g.x),number(g.y),number(g.rotation)].every(valid)) {
@@ -127,10 +164,38 @@ function audit() {
     if (![rules.mmTol,rules.degTol].every(x=>valid(x)&&x>=0) || !d.residual.every(valid)) flag(r,'CHECK_TOLERANCE',d);
     else if (Math.hypot(...d.residual.slice(0,2))>rules.mmTol+1e-9 || Math.abs(d.residual[2])>rules.degTol+1e-9) flag(r,'CHECK_PLACEMENT',d);
   }
-  return {inputs:v,status:issues.length?'BLOCKED':'FILES_ALIGNED',manualPreviewRequired:true,issues,details};
+  const pending=new Map();
+  function queue(ref,code) {
+    if(!pending.has(ref)) pending.set(ref,new Set());
+    pending.get(ref).add(code);
+  }
+  for(const issue of issues) queue(issue.ref,issue.code);
+  for(const d of details) {
+    if(d.exclude==='DNP'||d.exclude==='MECHANICAL') continue;
+    queue(d.ref,d.exclude==='HAND'?'HAND_ORIENTATION':'PREVIEW_ORIENTATION');
+  }
+  const byRef=new Map(details.map(d=>[d.ref,d]));
+  const checklist=Array.from(pending,([ref,codes])=>{
+    const d=byRef.get(ref);
+    return {ref,checks:[...codes],layer:d?.cpl?.layer,footprint:d?.footprint,
+      bomRecord:d?.bom?.record,cplRecord:d?.cpl?.record,pcb:d?.pcb,
+      evidence:{pcbView:null,datasheetPage:null,assemblyPreview:null,observation:null,status:'UNVERIFIED'}};
+  });
+  return {inputs:v,checklist,status:issues.length?'BLOCKED':'FILES_ALIGNED',manualPreviewRequired:true,issues,details};
 }
 try {
   const report=audit();
+  if(report.inputs.checklist) {
+    const clean=x=>String(x??'—').replace(/[|<>\r\n]/g,' ');
+    const rows=['# SMT 逐位号复核 / Assembly review', '',
+      'File status: '+report.status+' · Manual preview required','',
+      '| Ref | BOM / CPL | Side | Footprint | Checks | PCB / Datasheet / Preview | Status |',
+      '| --- | --- | --- | --- | --- | --- | --- |'];
+    for(const item of report.checklist) rows.push('| '+[item.ref,
+      (item.bomRecord??'-')+' / '+(item.cplRecord??'-'),item.layer,item.footprint,
+      item.checks.join(', '),'',item.evidence.status].map(clean).join(' | ')+' |');
+    writeFileSync(report.inputs.checklist,rows.join('\n')+'\n',{flag:'wx'});
+  }
   console.log(JSON.stringify(report,null,2));
   if (report.issues.length) process.exitCode=1;
 } catch(e) {

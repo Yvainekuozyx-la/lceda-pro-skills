@@ -1,5 +1,10 @@
 # 更新日志 / Changelog
 
+## 2026-12-27 · 视觉复核与旋转记录 / Visual review and rotation records
+
+- 新增独立旋转记录库、位号范围与分号表格、逐位号 JSON 和 Markdown 清单、AI 视觉核对步骤。扩展回归测试覆盖错误范围、重复记录和面别隔离。
+- Added a scoped rotation library, reference ranges, semicolon input, JSON and Markdown checklists and agent-assisted visual review. Regression cases cover invalid ranges, duplicate records and side isolation.
+
 ## 2026-12-27 · SMT 送厂文件核对 / Assembly file checks
 
 ### 中文

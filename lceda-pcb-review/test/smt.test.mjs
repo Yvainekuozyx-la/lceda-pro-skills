@@ -59,3 +59,29 @@ for (const [label,parts,positions,expected] of cases) {
     assert.ok(report.issues.some(i=>i.code===expected && i.ref===(label==='DNP'?'JP1':'U1')),result.stdout);
   });
 }
+test('range BOM, exact library scope and visual review queue', t=>{
+  const dir=mkdtempSync(join(tmpdir(),'smt-library-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const save=(file,data)=>writeFileSync(join(dir,file),JSON.stringify(data));
+  const refs=['R01','R02'];
+  for(const name of ['sch','pcb']) save(name+'-netlist.json',{parts:refs.map(ref=>({ref,lcsc:'C123',footprint:'0603'}))});
+  save('pcb-geometry.json',{components:refs.map((designator,i)=>({designator,x:100*i,y:0,rotation:0,layer:1}))});
+  save('rules.json',{profile:'fixture',offsets:Object.fromEntries(refs.map(r=>[r,{dxMm:0,dyMm:0}])),mmTol:0.001,degTol:0});
+  const entry={lcsc:'C123',footprint:'0603',side:'T',profile:'fixture',verified:true,source:'test',zeroDeg:90,sign:1};
+  writeFileSync(join(dir,'cpl.csv'),'Ref,Mid X,Mid Y,Layer,Rotation\nR01,0,0,T,90\nR02,2.54,0,T,90');
+  function run(entries,range='R01 – R02'){
+    save('library.json',entries);
+    writeFileSync(join(dir,'bom.csv'),'位号;用量;LCSC料号\n'+range+';2;C123');
+    const result=spawnSync(process.execPath,[fileURLToPath(new URL('../scripts/audit-smt.mjs',import.meta.url)),
+      '--board','.', '--rules','rules.json','--bom','bom.csv','--cpl','cpl.csv','--library','library.json'],{cwd:dir,encoding:'utf8'});
+    return JSON.parse(result.stdout);
+  }
+  const ok=run([entry]);
+  assert.equal(ok.status,'FILES_ALIGNED');
+  assert.deepEqual(ok.checklist.map(i=>i.ref),refs);
+  assert.ok(ok.checklist.every(i=>i.evidence.status==='UNVERIFIED'));
+  for(const entries of [[entry,entry],[{...entry,side:'B'}],[{...entry,verified:false}],[{...entry,profile:'other'}]])
+    assert.equal(run(entries).status,'BLOCKED');
+  for(const range of ['R02-R01','R01-C02','R01-R99999'])
+    assert.match(run([entry],range).error,/Invalid range/);
+});
