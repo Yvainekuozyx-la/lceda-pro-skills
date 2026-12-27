@@ -56,3 +56,20 @@ ESP32 归档读出 8 页、1 板、45 个器件。PD 板由 KiCad 工程转入�
 ## 反重力更新后如何确认生效
 
 在 Antigravity App 2.43.1 的空白对话输入 `/lceda`，无需发送。若仍显示旧简介，先保存草稿，在空白窗口用 Ctrl+R 刷新，再查列表。实测新版 lceda-pcb-review 简介开头为“嘉立创专业版审板、V3 焊盘与客户端比对、BOM/CPL 原点核查”。列表证明应用已读到新版技能元数据，旧对话的上下文可能仍保留原有指令。若有同名副本，核对[官方技能目录优先级](https://antigravity.google/docs/skills/)。
+
+## 交互审板
+
+```bash
+node lceda-pcb-review/scripts/design-review.mjs --board capture/boards/01-main --sch capture/sch-netlist.json --spec spec.json --static static.json --mechanical client-report/mechanical-audit.json --out review
+```
+
+本地打开 review/index.html，可按分组、状态和关键词筛选，点击带坐标的条目定位。打印只含当前筛选列表。刷新前导出勾选记录，勾选不修改原结论。HTML、JSON 含工程数据，勿公开。地图只画直线段与焊盘锚点。
+
+必须传 --board 与 --out，用新目录。其他文件取同版同板。--previous 接收同板 design/1 的 review.json，几何数组顺序变化也会提示。主审查和 SMT 仍需单独执行。
+
+将[合成示例](review.example.json)中的字段按需加到已有 spec，所有参数要更换成有依据的设计值。未提供的专项不推定通过。
+
+- requirements 绑定需求、型号、脚号及可选网络，required 未指定时保留待核。pinRules 可检查 net、nc 或两端上拉下拉的位号、阻值原文和目标电源。limits 用相同单位输入边界和实际值，按手册区分推荐值与绝对额定值。
+- loads 支持 resistive、mos 和 diode。占空比 0～1，参数用 V、A、Ω、W。MOS 导通损耗需写明实际栅压和温度条件。modes.volts 是各工况假设节点电压，配合 mos 脚号及驱动阈值，仅推断静态偏置。不自动抓取手册，不做瞬态求解。
+- signals.ends 为两个 位号.脚号，仅连续无分支直线网络给平面长度，不含孔深。pairs 从第一条网络各线段中点采样同层边距。回流孔和 clearances 为投影距离，单位 mm。loops 按给定顺序计算锚点多边形。zones 为已知参考面缝隙或禁布矩形，用板坐标 mil，检查线段中心投影。不推断铺铜连通或阻抗。
+- bodies 为已按实际方向换算的轴对齐包围盒，以器件锚点为中心，尺寸及可用高度 room 用 mm。mounts 列出固定片供人工核对。以上不替代 STEP 干涉、实物和生产确认。

@@ -1,0 +1,144 @@
+{
+  "requirements": [
+    {
+      "ref": "U1",
+      "mpn": "DEMO",
+      "pin": 1,
+      "net": "G",
+      "feature": "enable",
+      "required": true,
+      "source": "synthetic"
+    }
+  ],
+  "pinRules": [
+    {
+      "ref": "U1",
+      "mpn": "DEMO",
+      "pin": 1,
+      "pull": "R1",
+      "value": "10k",
+      "rail": "S",
+      "source": "synthetic"
+    }
+  ],
+  "limits": [
+    {
+      "ref": "U1",
+      "mpn": "DEMO",
+      "parameter": "VCC",
+      "value": 3.3,
+      "min": 3,
+      "max": 3.6,
+      "unit": "V",
+      "source": "synthetic"
+    }
+  ],
+  "loads": [
+    {
+      "ref": "R1",
+      "mpn": "DEMO2",
+      "kind": "resistive",
+      "volts": 3.3,
+      "ohms": 10000,
+      "duty": 1,
+      "watts": 0.1,
+      "source": "synthetic"
+    }
+  ],
+  "mos": [
+    {
+      "ref": "Q1",
+      "mpn": "TEST",
+      "kind": "P",
+      "G": 1,
+      "S": 2,
+      "D": 3,
+      "driveV": 2.5,
+      "vf": 0.6,
+      "maxVgs": 12,
+      "source": "synthetic"
+    }
+  ],
+  "modes": [
+    {
+      "name": "battery",
+      "volts": {
+        "G": 0,
+        "S": 3.3,
+        "D": 3.3
+      }
+    }
+  ],
+  "signals": [
+    {
+      "net": "G",
+      "ends": [
+        "U1.1",
+        "R1.1"
+      ],
+      "returnNet": "GND",
+      "maxMm": 1
+    },
+    {
+      "net": "S",
+      "ends": [
+        "U1.2",
+        "R1.2"
+      ]
+    }
+  ],
+  "pairs": [
+    {
+      "a": "G",
+      "b": "S",
+      "maxSkewMm": 1
+    }
+  ],
+  "loops": [
+    {
+      "name": "demo",
+      "pins": [
+        "U1.1",
+        "R1.1",
+        "R1.2"
+      ],
+      "source": "synthetic"
+    }
+  ],
+  "zones": [
+    {
+      "name": "void",
+      "layers": [
+        1
+      ],
+      "nets": [
+        "G"
+      ],
+      "left": 10,
+      "right": 12,
+      "bottom": 8,
+      "top": 12,
+      "source": "synthetic"
+    }
+  ],
+  "clearances": [
+    {
+      "pin": "U1.1",
+      "net": "S",
+      "minMm": 1
+    }
+  ],
+  "bodies": [
+    {
+      "ref": "J1",
+      "width": 6,
+      "depth": 5,
+      "height": 7,
+      "room": 6,
+      "source": "synthetic"
+    }
+  ],
+  "mounts": [
+    "J1"
+  ]
+}

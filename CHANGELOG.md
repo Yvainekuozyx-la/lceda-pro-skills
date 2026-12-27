@@ -1,5 +1,11 @@
 # 更新日志 / Changelog
 
+## 交互式工程复核 / Interactive design review
+
+- 新增需求与上下拉核查、用电工况和降额、走线投影与机构包围盒检查。支持本地 HTML 定位、勾选导出及同板增量比较。
+- Added design-review.mjs with evidence filters, local board map, manual checklist export and per-board comparison. Estimates depend on supplied conditions and geometry. No change to production approval.
+- 61 Node + 4 Python tests. Replayed three design captures and nine PD export fault cases. Analog and power calculations also use synthetic test parameters.
+
 ## 2026-12-27 · 桌面复核 / Client replay
 
 - 新增中文技能触发说明。Windows 上实测反重力 2.43.1 空白窗口刷新后可见新版简介。Verified Antigravity picker metadata after refreshing a blank window on Windows.

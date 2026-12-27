@@ -71,7 +71,13 @@ node lceda-pcb-review/scripts/review-placement.mjs --audit audit.json --evidence
 
 In Antigravity, check `/lceda` in a blank conversation. See [update verification](lceda-pcb-review/references/engineering.en.md#verify-an-antigravity-update).
 
-See the [client workflow](lceda-pcb-review/references/engineering.en.md). V3 pad reconstruction includes bottom mirroring and canvas origins. Three designs matched 379 pad anchors within 0.05 mil per axis. A desktop project copy exercised rollback, commit and restore. Non-SMD rows require assembly review. Missing calibration or manual approval still blocks library export. Regression suite includes 52 Node and four Python tests.
+See the [client workflow](lceda-pcb-review/references/engineering.en.md). V3 pad reconstruction includes bottom mirroring and canvas origins. Three designs matched 379 pad anchors within 0.05 mil per axis. A desktop project copy exercised rollback, commit and restore. Non-SMD rows require assembly review. Missing calibration or manual approval still blocks library export. Regression suite includes 61 Node and four Python tests.
+
+## Interactive board report
+
+[Quick reference](lceda-pcb-review/references/engineering.en.md#interactive-review) · [Example inputs](lceda-pcb-review/references/review.example.json)
+
+Generate a local HTML board map and JSON evidence. Review functional requirements, power scenarios, pin pulls, ratings, return vias, differential sampling and mechanical envelopes. Model inputs require engineering evidence. Results remain subject to manual review.
 
 ## Engineering review
 
@@ -82,6 +88,6 @@ Regression coverage includes a public ESP32-S3 archive, a local CD4060 capture, 
 ## Run regression tests
 
 ```bash
-node --test lceda-online-edit/test/lceda-ctl.test.mjs lceda-pcb-review/test/review-pipeline.test.mjs lceda-pcb-review/test/smt.test.mjs lceda-pcb-review/test/engineering.test.mjs
+node --test lceda-online-edit/test/lceda-ctl.test.mjs lceda-pcb-review/test/review-pipeline.test.mjs lceda-pcb-review/test/smt.test.mjs lceda-pcb-review/test/engineering.test.mjs lceda-pcb-review/test/design-review.test.mjs
 python lceda-pcb-review/test/import_epro2_test.py
 ```

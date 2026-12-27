@@ -13,6 +13,13 @@ description: 嘉立创专业版审板、V3 焊盘与客户端比对、BOM/CPL �
 
 已获得同版 V3 文件和桌面采集时，按 [工程速查](references/engineering.md) 运行 check-client.mjs。先核对板 UUID、位号、网络、各焊盘及面别，再用客户端包运行 audit-bundle.mjs。PLACEMENT_MATCH 不包含走线、DRC 或工厂方向核准。audit-smt.mjs 可加 --offline 检查画布原点，保留 SMD=No 与 Mid/Ref 差异，禁止从导出表反推入库。
 
+## 四阶段交互报告 / Interactive review
+
+1. 先采集同版证据并运行 audit-bundle 和 SMT 专项。按需求记录功能是否必需，未知时留空。
+2. 读 [工程速查](references/engineering.md) 并按 [示例](references/review.example.json) 创建项目独立 spec。示例数字均为合成值。按手册记录型号、页码、脚号、推荐范围与使用条件。分别列出供电、切换、复位和异常工况。所有假设电压均需注明，不能由当前网名推断。保留原厂引脚表和无法验证的项目。
+3. 核对电源换流环路、回流孔、参考面、差分分支与机构空间。缺铺铜、模型或端点数据应列为待核。几何估算不能替代电磁或三维验证。
+4. 完整审板时运行 scripts/design-review.mjs 生成本地交互报告。随附主报告、装配结论和手册来源。改版传 --previous，并复查完整工程。禁止上传含工程的 HTML 和 JSON，除非用户明确要求分享。
+
 ## Overview
 
 面向 **嘉立创 EDA 专业版（JLCEDA Pro / EasyEDA Pro）** 原理图与 PCB 的**证据驱动四阶段深度审板 SOP**，覆盖多页原理图与多 PCB 隔离采集、确定性机械预检、核心 IC 原厂 Datasheet 逐脚核对，以及 Layout / SI / PI / Thermal / 嘉立创 DFM 审查。
