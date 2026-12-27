@@ -1,5 +1,10 @@
 # 更新日志 / Changelog
 
+## 2026-12-27 · 工程确认 / Engineering evidence
+
+- 增加官方零度依据、编带行解析、图像标记核对、预览分级及人工确认后导出校准记录。新增五项回归，包含官方预览案例。
+- Added zero-orientation references, tape row parsing, landmark comparisons, preview classification and confirmed calibration export. Five new regression tests include an official preview replay.
+
 ## 2026-12-27 · 视觉复核与旋转记录 / Visual review and rotation records
 
 - 新增独立旋转记录库、位号范围与分号表格、逐位号 JSON 和 Markdown 清单、AI 视觉核对步骤。扩展回归测试覆盖错误范围、重复记录和面别隔离。

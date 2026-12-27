@@ -85,3 +85,51 @@ test('range BOM, exact library scope and visual review queue', t=>{
   for(const range of ['R02-R01','R01-C02','R01-R99999'])
     assert.match(run([entry],range).error,/Invalid range/);
 });
+import {review,packaging,compare} from '../scripts/review-placement.mjs';
+
+const tape='NE555DR SOIC D 8 2500 330.0 12.4 6.4 5.2 2.1 8.0 12.0 Q1';
+test('TI packaging rows require exact ordering code, package, pins and unique quadrant',()=>{
+  assert.equal(packaging(tape,'NE555DR','SOIC',8),'Q1');
+  assert.equal(packaging(tape,'NE555','SOIC',8),null);
+  assert.equal(packaging(tape,'NE555DR','SOIC',14),null);
+  assert.equal(packaging(tape+'\n'+tape.replace('Q1','Q2'),'NE555DR','SOIC',8),null);
+});
+test('JLCPCB official preview landmark replay before and after correction',()=>{
+  const ic={registered:true,polarized:true,tolerancePx:6,pad:[295,313],pad1:[265,354],part:[295,314]};
+  assert.deepEqual(compare({...ic,pin1:[316,343]}).checks,['PIN_QUADRANT_MISMATCH']);
+  assert.deepEqual(compare({...ic,pad:[293,313],part:[293,313],pin1:[264,334]}).checks,[]);
+  const r={registered:true,polarized:false,reason:'resistor',tolerancePx:6,pad:[407,289]};
+  assert.deepEqual(compare({...r,part:[453,289]}).checks,['CENTER_MISMATCH']);
+  assert.deepEqual(compare({...r,part:[405,289]}).checks,[]);
+  assert.deepEqual(compare({...r,registered:false}).checks,['VIEW_UNVERIFIED']);
+});
+function fixture(){
+  const audit={design:{board:'fixture',revision:'A',profile:'test'},status:'FILES_ALIGNED',issues:[],checklist:[{ref:'U1'}],details:[{ref:'U1',lcsc:[null,null,null,'C123'],
+    footprint:'demo',cpl:{layer:'Top'},calibration:{source:'fixture',sign:1,zeroDeg:90}}]};
+  const data={stage:'ENGINEERING',board:'fixture',revision:'A',profile:'test',image:'fixture.png',parts:{U1:{
+    pad:[20,20],part:[20,20],pin1:[10,30],pad1:[10,30],registered:true,tolerancePx:2,polarized:true,
+    datasheet:'fixture p1',feed:'right',mark:'dot',table:tape,mpn:'NE555DR',package:'SOIC',pins:8,
+    reviewer:'tester',confirmed:true,reviewedRevision:'A',pcbView:'fixture',orientationEvidence:'fixture',
+    lcsc:'C123',footprint:'demo',side:'T'}}};
+  return {audit,data};
+}
+test('preview never promotes a record, even when confirmed',()=>{
+  const {audit,data}=fixture();
+  assert.deepEqual(review(audit,{...data,stage:'PREVIEW'}).additions,[]);
+  assert.throws(()=>review(audit,{...data,stage:'UNKNOWN'}));
+});
+test('confirmed engineering record is idempotent and conflicting offsets block writes',()=>{
+  const {audit,data}=fixture();
+  const out=review(audit,data);
+  assert.equal(out.additions.length,1);
+  assert.equal(review(audit,data,out.additions).additions.length,0);
+  assert.equal(review(audit,data,[{...out.additions[0],zeroDeg:0}]).status,'BLOCKED');
+});
+test('missing evidence, changed revision, part mismatch or failed audit cannot teach the library',()=>{
+  const {audit,data}=fixture();
+  for(const change of [{confirmed:false},{reviewedRevision:'B'},{side:'B'},{lcsc:'C111'},{datasheet:''},{pin1:[30,30]},{quadrant:'Q2'}]){
+    assert.equal(review(audit,{...data,parts:{U1:{...data.parts.U1,...change}}}).status,'BLOCKED');
+  }
+  assert.equal(review(audit,{...data,board:'other'}).status,'BLOCKED');
+  assert.equal(review({...audit,status:'BLOCKED'},data).status,'BLOCKED');
+});

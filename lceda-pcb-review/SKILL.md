@@ -61,7 +61,7 @@ description: Use when reviewing JLCEDA Pro / EasyEDA Pro schematics or PCBs (嘉
 - **嘉立创 DFM / SMT 三层分级**：区分 **超选定工艺制造能力（P0）**、**超经济/免费工艺需特殊选项或加价（P1）**、**低于内部设计裕量建议（P2）**，并核对阻焊桥、热焊盘、极性丝印、LCSC 料号与结构干涉。
 - 详细工艺与检查清单 → 查阅 [references/layout-si-pi-dfm-jlc.md](references/layout-si-pi-dfm-jlc.md)。
 
-涉及代贴时按 [方向复核](references/smt.md) 核对实际贴片预览，按 checklist 逐位号执行 [AI 视觉复核](references/smt.md#ai-视觉复核)，打开实际图像、原厂图和装配预览并记录可见依据。使用 --checklist 输出独立 Markdown 清单，--library 指定已核实旋转记录。
+涉及代贴时按 [方向复核](references/smt.md) 核对实际贴片预览，按 checklist 逐位号执行 [AI 视觉复核](references/smt.md#ai-视觉复核)，打开实际图像、原厂图和装配预览并记录可见依据。按 [零度与工程确认](references/placement.md) 采集图像标记并运行 scripts/review-placement.mjs。分开报告预览与工程确认，仅凭实际人工确认填写 confirmed、reviewer 和 reviewedRevision，禁止代签。使用 --checklist 输出独立 Markdown 清单，--library 指定已核实旋转记录。
 
 ### Stage 4: 分级交付报告与目标核验画布标定
 

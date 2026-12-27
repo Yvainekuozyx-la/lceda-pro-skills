@@ -181,7 +181,7 @@ function audit() {
       bomRecord:d?.bom?.record,cplRecord:d?.cpl?.record,pcb:d?.pcb,
       evidence:{pcbView:null,datasheetPage:null,assemblyPreview:null,observation:null,status:'UNVERIFIED'}};
   });
-  return {inputs:v,checklist,status:issues.length?'BLOCKED':'FILES_ALIGNED',manualPreviewRequired:true,issues,details};
+  return {design:{board:rules.board,revision:rules.revision,profile:rules.profile},inputs:v,checklist,status:issues.length?'BLOCKED':'FILES_ALIGNED',manualPreviewRequired:true,issues,details};
 }
 try {
   const report=audit();

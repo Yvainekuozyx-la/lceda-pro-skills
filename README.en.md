@@ -59,6 +59,14 @@ Optional `--library library.json` reads a user-maintained array. Example disable
 
 Set verified only after independent confirmation with a recorded source. Match the exact part, footprint, side (T/B) and process revision. Add `"profile":"demo-v1","offsets":{"U1":{"dxMm":0,"dyMm":0}}` to rules using actual board offsets. Duplicate matches require review. Explicit per-reference calibration takes priority. No factory library is bundled.
 
+## From preview to engineering confirmation
+
+Follow the [evidence example and official sources](lceda-pcb-review/references/placement.md). A vision agent supplies registered landmarks. The checker compares centers and pin quadrants and extracts the pin quadrant from TI-style tape rows. PREVIEW cannot teach the library. ENGINEERING needs matching design metadata, independent calibration and explicit human confirmation. Optional --save creates a new file. Include --library old.json to retain previous entries.
+
+```bash
+node lceda-pcb-review/scripts/review-placement.mjs --audit audit.json --evidence evidence.json --save next.json
+```
+
 ## Run regression tests
 
 ```bash
