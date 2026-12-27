@@ -1016,7 +1016,8 @@ export function extractFromEprj3(projectDir, outDir) {
   }
 
   const absOut = path.resolve(outDir);
-  fs.mkdirSync(absOut, { recursive: true });
+  fs.mkdirSync(absOut,{recursive:true});
+  if(fs.readdirSync(absOut).length) throw Error('Use a new empty bundle directory');
   const writeJson = (rel, obj) => {
     const fp = path.join(absOut, rel);
     fs.mkdirSync(path.dirname(fp), { recursive: true });
@@ -1040,6 +1041,8 @@ export function extractFromEprj3(projectDir, outDir) {
     const padEntriesByComp = new Map(); // componentId -> Map<padNum, Array<{ padId, net }>>
     const tracks = [];
     const arcs = [];
+    const labels=new Map(parsed.records.filter(r=>r.head.type==='ATTR' && r.body.key==='Designator')
+      .map(r=>[String(r.body.parentId),r.body.value??r.body.val]));
     const boardOutline = [];
     const vias = [];
     const pours = [];
@@ -1050,7 +1053,7 @@ export function extractFromEprj3(projectDir, outDir) {
       const b = rec.body;
       if (type === 'COMPONENT') {
         const cid = String(rec.head.id ?? '');
-        const ref = b.designator || b.Designator || null;
+        const ref = b.designator || b.Designator || labels.get(cid) || null;
         if (cid && ref) compIdToRef.set(cid, String(ref));
         components.push({
           id: cid || null,
@@ -1059,7 +1062,7 @@ export function extractFromEprj3(projectDir, outDir) {
           layer: b.layerId ?? b.layer ?? null,
           x: b.x ?? null,
           y: b.y ?? null,
-          rotation: b.angle ?? b.rotation ?? 0,
+          rotation: b.angle ?? b.rotation ?? null,
           locked: Boolean(b.locked),
           addIntoBom: b.addIntoBom !== undefined ? Boolean(b.addIntoBom) : true,
           supplierId: b.supplierId || null,
@@ -1289,7 +1292,8 @@ export async function extractFromOnlineSession(sessionId, outDir, opts = {}) {
   const data = res.value || {};
   const runId = crypto.randomUUID ? crypto.randomUUID() : `run-${Date.now()}`;
   const absOut = path.resolve(outDir);
-  fs.mkdirSync(absOut, { recursive: true });
+  fs.mkdirSync(absOut,{recursive:true});
+  if(fs.readdirSync(absOut).length) throw Error('Use a new empty bundle directory');
   const writeJson = (rel, obj) => {
     const fp = path.join(absOut, rel);
     fs.mkdirSync(path.dirname(fp), { recursive: true });
@@ -1369,7 +1373,7 @@ export async function extractFromOnlineSession(sessionId, outDir, opts = {}) {
         const rawBoardSch = parseJsonText(perSchNetRawMap[b.schematicUuid].data, `${boardKey}-sch-netlist`);
         writeJson(`${boardRelDir}/sch-netlist.json`, normalizeJlcedaNetlist(rawBoardSch));
         hasBoardSchNetlist = true;
-      } catch (_) {}
+      } catch (err) { throw Error(boardKey+" invalid schematic: "+err.message); }
     }
 
     const netLengths = {};

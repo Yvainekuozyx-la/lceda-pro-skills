@@ -1,3 +1,13 @@
+import {join} from 'node:path';
+import {createHash} from 'node:crypto';
+import {statSync} from 'node:fs';
+function matches(path,hashes){
+  try {
+    const stat=statSync(path);
+    return stat.isFile() && stat.size>0 && stat.size<=128*1024*1024 &&
+      hashes?.[path]===createHash('sha256').update(readFileSync(path)).digest('hex');
+  } catch {return false;}
+}
 import {readFileSync,writeFileSync} from 'node:fs';
 import {parseArgs} from 'node:util';
 import {pathToFileURL} from 'node:url';
@@ -30,6 +40,10 @@ export function compare(v) {
       const a=vector(v.pad1,pad),b=vector(v.pin1,part);
       if([...a,...b].some(n=>!Number.isFinite(n)||Math.abs(n)<=tolerancePx)) checks.push('PIN_UNVERIFIED');
       else if(a.some((n,i)=>n*b[i]<0)) checks.push('PIN_QUADRANT_MISMATCH');
+      else {
+        const deg=Math.abs(Math.atan2(a[0]*b[1]-a[1]*b[0],a[0]*b[0]+a[1]*b[1]))*180/Math.PI;
+        if(!Number.isFinite(deg)||deg>25) checks.push('PIN_DIRECTION_REVIEW');
+      }
     }
   } else if(v.polarized!==false || !text(v.reason)) checks.push('POLARITY_UNVERIFIED');
   return {distancePx,checks};
@@ -44,14 +58,30 @@ export function review(report,evidence,library=[]) {
     receipt.board===evidence.board && receipt.image===evidence.image;
   const listed=new Set(report.checklist.map(x=>x.ref));
   const required=report.details.filter(x=>!['DNP','MECHANICAL'].includes(x.exclude));
-  const complete=listed.size===report.checklist.length && required.length===listed.size &&
+  const active=required.filter(x=>x.exclude!=='HAND');
+  const supplied=Object.keys(evidence.parts??{});
+  const files=Object.keys(report.hashes??{});
+  const i=report.inputs;
+  const expected=i?.board ? [i.sch??join(i.board,'sch-netlist.json'),join(i.board,'pcb-netlist.json'),
+    join(i.board,'pcb-geometry.json'),i.bom,i.cpl,i.rules,...(i.library?[i.library]:[])] : [];
+  const original=expected.length>=6 && expected.every(x=>text(x)&&files.includes(x)) &&
+    files.every(f=>matches(f,report.hashes));
+  const documents=matches(evidence.image,evidence.hashes)&&matches(receipt?.source,evidence.hashes);
+  const complete=supplied.length===active.length && active.every(x=>supplied.includes(x.ref)) && listed.size===report.checklist.length && required.length===listed.size &&
     new Set(required.map(x=>x.ref)).size===required.length &&
     required.every(x=>text(x.ref) && listed.has(x.ref));
   const results=[], additions=[];
   for(const item of report.checklist){
     const ref=item.ref, v=evidence.parts?.[ref]??{};
+    if(report.details.some(x=>x.ref===ref && x.exclude==='HAND')){
+      results.push({ref,checks:[],manualTask:'HAND_ORIENTATION'});continue;
+    }
     const {distancePx,checks}=compare(v);
+    if(!original || !documents || !matches(v.pcbView,evidence.hashes) ||
+      (v.polarized && !matches(v.datasheet,evidence.hashes))) checks.push('FILE_INTEGRITY_REQUIRED');
     const d=report.details.find(x=>x.ref===ref);
+    if(!text(d?.mpn)||!text(v.mpn)||[d.mpn,d.bom?.mpn,d.pcb?.mpn].filter(Boolean)
+      .some(x=>x.trim().toUpperCase()!==v.mpn.trim().toUpperCase())) checks.push('MPN_UNVERIFIED');
     const q=packaging(v.table,v.mpn,v.package,v.pins);
     if(v.polarized===true && (!text(v.datasheet)||!text(v.feed)||!text(v.mark)||
       !(q || text(v.manualPackaging)))) checks.push('PACKAGING_UNVERIFIED');
@@ -72,18 +102,18 @@ export function review(report,evidence,library=[]) {
       v.lcsc!==lcsc||v.side!==side||v.footprint!==d?.footprint||
       (k?.profile && k.profile!==evidence.profile)) checks.push('IDENTITY_UNVERIFIED');
     if(!checks.length && v.polarized===true){
-      const record={lcsc,footprint:d.footprint,side,profile:evidence.profile,sign:k.sign,
+      const record={lcsc,mpn:d.mpn,hashes:evidence.hashes,footprint:d.footprint,side,profile:evidence.profile,sign:k.sign,
         zeroDeg:k.zeroDeg,verified:true,source:[evidence.board,evidence.revision,ref,evidence.image,
           v.reviewer,v.orientationEvidence,k.source].join(' / '),datasheet:v.datasheet,quadrant:q,
         feed:v.feed,mark:v.mark,manualPackaging:v.manualPackaging};
       const old=[...library,...additions].filter(x=>key(x)===key(record));
       if(!old.length) additions.push(record);
-      else if(old.length!==1 || old[0].verified!==true || old[0].zeroDeg!==record.zeroDeg || old[0].sign!==record.sign)
+      else if(old.length!==1 || old[0].verified!==true || old[0].mpn!==record.mpn || old[0].zeroDeg!==record.zeroDeg || old[0].sign!==record.sign)
         checks.push('LIBRARY_CONFLICT');
     }
     results.push({ref,distancePx,quadrant:q,checks});
   }
-  const blocked=results.some(x=>x.checks.length);
+  const blocked=!complete || !active.length || results.some(x=>x.checks.length);
   return {stage:evidence.stage,status:blocked?'BLOCKED':'EVIDENCE_RECORDED',results,
     additions:blocked?[]:additions};
 }

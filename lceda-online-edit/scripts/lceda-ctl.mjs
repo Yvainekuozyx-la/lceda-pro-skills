@@ -722,7 +722,7 @@ const __collectAllRatlines = async (expectedUuid = null, expectedProjectUuid = n
     for (let page = 0; page < maxPages; page += 1) {
       if (expectedUuid) await __assertStillActive(expectedUuid, expectedProjectUuid, 'ratlines_page_' + page);
       const r = await eda.pcb_Document.getRatlines(cursor ? { cursor, limit: 200 } : { limit: 200 });
-      if (!r || !Array.isArray(r.items)) {
+      if (!r || !Array.isArray(r.items) || typeof r.hasMore!=='boolean' || !Number.isSafeInteger(r.total) || r.total<0) {
         return { status: 'FAILED', items, total: initialTotal, hasMore: true, truncated: true, error: 'getRatlines returned invalid response' };
       }
       items.push(...r.items);
@@ -773,7 +773,8 @@ const __runDetailedPcbDrc = async (expectedUuid = null, expectedProjectUuid = nu
     const failedItems = Number(res.failedItems || 0);
     const violations = Array.isArray(res.violations) ? res.violations : [];
     const totalCount = Number(res.totalCount ?? violations.length);
-    const consistent = (state === 'passed' ? (totalCount === 0 && violations.length === 0) : true)
+    const consistent = Number.isSafeInteger(res.totalCount) && res.totalCount>=0 &&
+      res.failedItems===0 && Array.isArray(res.violations) && (state === 'passed' ? (totalCount === 0 && violations.length === 0) : true)
       && (state === 'passed' || state === 'failed')
       && failedItems === 0;
     return {
@@ -822,8 +823,8 @@ export function wrapPcbTransaction(userCode, groupName = 'lceda-online-edit') {
     `  const __txValue = await (async () => {`,
     String(userCode || ''),
     `  })();`,
-    `  if (__txValue === false || (__txValue && typeof __txValue === 'object' && __txValue.ok === false)) {`,
-    `    throw Object.assign(new Error('Transaction script returned business failure (false / { ok: false })'), { code: 'TX_BUSINESS_FAILURE', value: __txValue });`,
+    `  if (__txValue?.ok !== true || __txValue?.verified !== true) {`,
+    `    throw Object.assign(new Error('Transaction script returned business failure (expected { ok:true, verified:true } after readback)'), { code: 'TX_BUSINESS_FAILURE', value: __txValue });`,
     `  }`,
     `  const __commitOk = await eda.pcb_Document.commitCommandGroup(__txGroupId);`,
     `  if (!__commitOk) {`,
@@ -1515,9 +1516,12 @@ function cmdSnapshot(args) {
     });
   }
 
-  const allPagesComplete = (data.pageStatuses || []).every((x) => x.status === 'COMPLETE');
+  const allPagesComplete = (data.pageStatuses||[]).length===(data.schematicPageCount||0) && (data.pageStatuses || []).every((x) => x.status === 'COMPLETE');
   const schConsistentOk = (data.schematicPageCount || 0) === 0 || Boolean(data.schConsistent && data.schConsistent.ok && data.schConsistent.data && data.schConsistent.data.ok);
-  const allPcbsComplete = pcbSummary.every((p) => p.status === 'COMPLETE' && p.ratlineStatus === 'COMPLETE' && p.drcStatus === 'COMPLETE');
+  const netsOk=(data.pcbSnapshots || []).every(p=>{
+    try {return p.pcbNetlist?.ok && Object.keys(parseJsonText(p.pcbNetlist.data,'pcb')).length>0;} catch {return false;}
+  });
+  const allPcbsComplete = netsOk && pcbSummary.every((p) => p.status === 'COMPLETE' && p.ratlineStatus === 'COMPLETE' && p.drcStatus === 'COMPLETE');
   const focusRestored = !data.focusRestore || data.focusRestore.restored !== false;
   const baselineComplete = Boolean(
     allPagesComplete

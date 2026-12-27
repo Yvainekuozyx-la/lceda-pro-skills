@@ -103,6 +103,17 @@ test('JLCPCB official preview landmark replay before and after correction',()=>{
   assert.deepEqual(compare({...r,part:[405,289]}).checks,[]);
   assert.deepEqual(compare({...r,registered:false}).checks,['VIEW_UNVERIFIED']);
 });
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+const sample=fileURLToPath(import.meta.url);
+const board=mkdtempSync(join(tmpdir(),'review-'));
+test.after(()=>rmSync(board,{recursive:true,force:true}));
+const inputs={board,bom:join(board,'bom'),cpl:join(board,'cpl'),rules:join(board,'rules')};
+const hashes={[sample]:createHash('sha256').update(readFileSync(sample)).digest('hex')};
+for (const f of [inputs.bom,inputs.cpl,inputs.rules,...['sch-netlist','pcb-netlist','pcb-geometry'].map(x=>join(board,x+'.json'))]) {
+  writeFileSync(f,f);
+  hashes[f]=createHash('sha256').update(f).digest('hex');
+}
 function fixture(){
   const audit={design:{board:'fixture',revision:'A',profile:'test'},status:'FILES_ALIGNED',issues:[],checklist:[{ref:'U1'}],details:[{ref:'U1',lcsc:[null,null,null,'C123'],
     footprint:'demo',cpl:{layer:'Top'},calibration:{source:'fixture',sign:1,zeroDeg:90}}]};
@@ -111,6 +122,10 @@ function fixture(){
     datasheet:'fixture p1',feed:'right',mark:'dot',table:tape,mpn:'NE555DR',package:'SOIC',pins:8,
     reviewer:'tester',confirmed:true,reviewedRevision:'A',pcbView:'fixture',orientationEvidence:'fixture',
     lcsc:'C123',footprint:'demo',side:'T'}}};
+  audit.inputs=inputs;
+  audit.hashes=data.hashes=hashes;
+  audit.details[0].mpn='NE555DR';
+  data.image=data.confirmation.source=data.confirmation.image=data.parts.U1.pcbView=data.parts.U1.datasheet=sample;
   return {audit,data};
 }
 test('preview never promotes a record, even when confirmed',()=>{
@@ -149,4 +164,29 @@ test('incomplete or duplicated checklist blocks partial export',()=>{
   const missing={...audit,details:[...audit.details,{...audit.details[0],ref:'U2'}]};
   assert.equal(review(missing,data).status,'BLOCKED');
   assert.equal(review({...audit,checklist:[...audit.checklist,...audit.checklist]},data).status,'BLOCKED');
+});
+
+test('reject stale evidence, wrong MPN, wrong angle and extra parts',()=>{
+  for(const patch of [{datasheet:'missing.pdf'},{mpn:'OTHER'},{pin1:[17,50]}]){
+    const {audit,data}=fixture();
+    Object.assign(data.parts.U1,patch);
+    assert.equal(review(audit,data).status,'BLOCKED');
+  }
+  const {audit,data}=fixture();
+  assert.equal(review({...audit,hashes:{...hashes,[inputs.cpl]:'stale'}},data).status,'BLOCKED');
+  assert.equal(review({...audit,hashes:{[sample]:hashes[sample]}},data).status,'BLOCKED');
+  data.parts.U2={};assert.equal(review(audit,data).status,'BLOCKED');
+  delete data.parts.U2;
+  audit.details.push({ref:'J1',exclude:'HAND'});audit.checklist.push({ref:'J1'});
+  assert.equal(review(audit,data).results[1].manualTask,'HAND_ORIENTATION');
+  assert.equal(review(audit,data).additions.length,1);
+});
+
+test('hand placement remains a separate manual task',()=>{
+  const {audit,data}=fixture();
+  audit.details.push({ref:'H1',exclude:'HAND'});
+  audit.checklist.push({ref:'H1'});
+  const result=review(audit,data);
+  assert.equal(result.results[1].manualTask,'HAND_ORIENTATION');
+  assert.equal(result.additions.length,1);
 });

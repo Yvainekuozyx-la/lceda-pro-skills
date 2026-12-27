@@ -15,6 +15,12 @@ For ENGINEERING, provide the following top-level object only after checking expl
 {"confirmation":{"mode":"UNKNOWN","status":"PENDING","source":"","board":"demo","revision":"A","image":"final.png"}}
 ```
 
+## 文件核对 / File checks
+
+从同一工作目录重跑 audit-smt.mjs，传 --rules。保留 inputs 和 hashes，包含 BOM、CPL、两份网表、几何、规则及可选库。evidence.hashes 以 image、confirmation.source、各位号 pcbView 和极性件 datasheet 的真实文件路径为键，以小写 SHA-256 为值。每个文件须在 1 B 到 128 MiB 之间。PowerShell 可用 `(Get-FileHash -LiteralPath 'final.png' -Algorithm SHA256).Hash.ToLowerInvariant()`。示例仅用于预览，不提供生产凭据。所有机贴件须有匹配的 mpn，手焊件单列。方向向量同象限仍相差超过 25° 时保留复核，这只是审查阈值。哈希能发现内容变化，不能认证来源。
+
+Rerun audit-smt with --rules from the same working directory. Preserve inputs and hashes. Map each actual file path (image, confirmation.source, each pcbView and polarized datasheet) to its lowercase SHA-256 in evidence.hashes. Require matching MPNs. A difference above 25 degrees within a quadrant triggers review. This heuristic and file hashes cannot authenticate receipts. HAND tasks stay manual.
+
 ## 操作步骤 / Workflow
 
 1. 在 rules.json 填写 board、revision、profile，对应板、装配版本和工艺库版本。运行 audit-smt.mjs 保存 JSON。每次改版重新采集。

@@ -51,7 +51,7 @@
 
 ### 5.2 PCB 原子命令组事务（含回读校验与回滚失败处理）
 
-使用 `lceda-ctl.mjs invoke --session <id> --file op.js --tx-pcb "move-R5"` 自动包裹（业务返回 `false` 或 `{ ok: false }` 也会触发回滚；若 `rollbackCommandGroup` 返回 `false` 或抛错会显式抛出 `ROLLBACK_FAILED`）。完整手写模板：
+使用 `lceda-ctl.mjs invoke --session <id> --file op.js --tx-pcb "move-R5"` 自动包裹（脚本必须先按位号、ID 和预期属性回读断言，再 `return {ok:true, verified:true}`。缺标志触发回滚，禁止写死成功。下方手写事务与自动包装二选一；若 `rollbackCommandGroup` 返回 `false` 或抛错会显式抛出 `ROLLBACK_FAILED`）。完整手写模板：
 
 ```javascript
 const tx = await eda.pcb_Document.beginCommandGroup('move-R5');

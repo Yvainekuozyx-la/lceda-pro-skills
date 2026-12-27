@@ -1,0 +1,42 @@
+# 工程复核速查
+
+[English](engineering.en.md)
+
+## 导入和比对
+
+```bash
+python lceda-pcb-review/scripts/import-epro2.py board.epro2 --out fresh
+node lceda-pcb-review/scripts/audit-bundle.mjs --bundle fresh --out report
+node lceda-pcb-review/scripts/engineering.mjs --board capture/boards/01-main --sch capture/sch-netlist.json --static static.json --spec spec.json > current.json
+node lceda-pcb-review/scripts/engineering.mjs --board capture/boards/01-main --sch capture/sch-netlist.json --static static.json --spec spec.json --previous current.json > next.json
+```
+
+前两条处理未加密 V3 导出，支持 .epru 合并记录与含 DOCHEAD 的 .esch2、.epcb2。限制 5000 条目、解压总量 256 MiB。只在空目录采集。核对 meta.json 的 documents 和 archiveSha256。离线不还原封装焊盘坐标，不代替客户端 DRC。只看到文档数不能推断电气连接完整。
+
+后两条用于另行采集的同版工程。按实际目录替换 capture 和板名。多板使用各板对应的 SCH 和静态页。除 --board 外参数可选，JSON 用 UTF-8，Windows PowerShell 5.1 请用管道接 Set-Content -Encoding utf8 代替重定向。static.json 示例为 `[{"nets":[{"name":"VCC","pins":[{"ref":"U1","num":"16","name":"VDD"}]}]}]`。按位号、脚号、网络名精确比对。重复、别名和跨页同名须复查，缺失或悬空为 UNVERIFIED。引脚表另核手册、库、SCH 名称和 PCB 焊盘网络。MATCH 只表示给定输入一致，资料来源须人工核实。
+
+## spec.json 示例
+
+```json
+{
+  "devices":{"U1":{"mpn":"EXAMPLE","source":"manual p.3","librarySource":"symbol rev A","datasheet":{"1":"IN","2":"OUT"},"library":{"1":"IN","2":"OUT"}}},
+  "rails":[{"ref":"U1","input":"VIN","output":"3V3","kind":"LDO","vin":5,"vout":3.3,"limitA":0.5,"loads":[{"ref":"U2","amps":0.2}],"thetaJA":70,"ambientC":40,"maxC":125,"source":"example"}],
+  "analog":[
+    {"ref":"R1","kind":"RC","ohms":1000,"farads":1e-6,"source":"example"},
+    {"ref":"U3","kind":"noninverting","rf":9000,"rg":1000,"gbwHz":1000000,"source":"example"},
+    {"ref":"U2","kind":"ADC","bits":12,"vref":3.3,"inputV":2,"source":"example"},
+    {"ref":"Y1","kind":"crystal","caps":["C1","C2"],"strayPf":2,"source":"example"}
+  ],
+  "alternatives":[{"ref":"U1","mpn":"OTHER","source":"example","footprint":"SOT","pins":{"1":"IN","2":"OUT"},"requiredV":5,"requiredA":0.5,"maxV":6,"maxA":1}]
+}
+```
+
+- groups 和 powerNets 按名称推断。逐级核对 rails.chain 和实际供电方向，循环与多源须复查。每级单列负载，包括下游稳压器输入，不会自动估算效率或补齐漏项。电流余量为限值减负载和，LDO 近似损耗为压差乘电流，结温为环境温度加损耗乘热阻。核对压差余量、静态电流、瞬态和实际散热。
+- RC 单极点、非反相运放增益与带宽、单极 ADC 步长按输入模型估算，须另核拓扑和元件容差。晶振两端各有一颗接地电容时，按标称 pF 串联加寄生估算。替代件只筛封装、脚表和上限，仍须核对推荐条件、时序、温度和供货。
+- changes 对比同板同口径的器件身份、坐标角度层面和引脚。走线、覆铜和模型变化须另审。每版重跑全检，禁止仅凭空差异放行。SMT 登记须按凭据规则重新生成摘要。
+
+## 实测来源
+
+[ESP32-S3](https://github.com/11cookies11/esp32s3-usb-devboard) · [PD exports](https://github.com/ihsan-sa/hwde-boards/tree/74c399456bf01568d588eaf547c1cad205bb5082/PCB-0016-A_pd-trigger-lite) · [JLCPCB preview](https://github.com/JLCPCB/JLCPCB-SMT-Assembly-Components-orientation-fix) · [SMT](placement.md)
+
+ESP32 归档读出 8 页、1 板、45 个器件。PD 板由 KiCad 工程转入，以 LCSC 字段为准，11 个贴装位与 4 个排除位按原生导出约定对齐。另一个 LCSC Part 字段有 6 处差异，采购仍须核实。官方图例只回放标记坐标，不能证明生产确认。

@@ -251,9 +251,9 @@ export function parseResistanceOhms(raw) {
 
 export function isDnpPart(part) {
   if (!part) return false;
-  if (part.addIntoBom === false) return true;
+  if (part.dnp === true) return true;
   const text = `${part.name || ''} ${part.device || ''} ${part.mpn || ''}`;
-  return /\b(DNP|NM|NC|NO[_-]?POP|NOT[_-]?MOUNTED|DO[_-]?NOT[_-]?POPULATE)\b/i.test(text);
+  return /\b(DNP|NM|NO[_-]?POP|NOT[_-]?MOUNTED|DO[_-]?NOT[_-]?POPULATE)\b/i.test(text);
 }
 
 export function isResistorRef(ref) { return /^R\d+/i.test(String(ref || '')); }
@@ -1009,6 +1009,7 @@ export function auditBundle(bundle, opts = {}) {
   // 3. PER-BOARD ISOLATED PCB AUDIT (scope === 'full')
   // =========================================================================
   const boardReports = [];
+  const boardParts=[];
   if (scope === 'full') {
     // R2-10: verify declared meta.pcbCount matches actual loaded boards
     if (Number.isFinite(Number(meta.pcbCount)) && Number(meta.pcbCount) !== rawBoards.length) {
@@ -1045,7 +1046,7 @@ export function auditBundle(bundle, opts = {}) {
       const addBoardFinding = (f) => addFinding({ ...f, boardKey, boardUuid });
 
       // R2-08: BOTH bm.status AND bEv.boardReady.status MUST be explicitly COMPLETE!
-      const boardReadyStatus = bEv.boardReady?.status || bm.status || 'NOT_RUN';
+      const boardReadyStatus = bEv.boardReady?.status || 'NOT_RUN';
       if (bm.status !== 'COMPLETE' || boardReadyStatus !== 'COMPLETE') {
         addBoardFinding({
           severity: 'BLOCKER',
@@ -1080,7 +1081,16 @@ export function auditBundle(bundle, opts = {}) {
       // Select board-scoped schematic netlist when multi-board project captured distinct schematics (R2-P1-03)
       const boardSchNetFile = normalizeFileEntry(b.boardSchNetlist);
       const boardSchNet = (boardSchNetFile.exists && !boardSchNetFile.error && boardSchNetFile.data) ? boardSchNetFile.data : null;
-      const effectiveSchParts = boardSchNet && Array.isArray(boardSchNet.parts) ? boardSchNet.parts : parts;
+      const mapped = bm.hasBoardSchNetlist !== false && Array.isArray(boardSchNet?.parts) && boardSchNet.parts.length>0;
+      const block=(code,detail)=>addBoardFinding({severity:'BLOCKER',category:'COMPLETENESS',code,title:detail,evidence:boardKey,detail,fix:'重新采集该板到新目录',confidence:'HIGH'});
+      if(!mapped && (boardSchNetFile.exists || boardSchNetFile.error || bm.hasBoardSchNetlist || rawBoards.length>1))
+        block('BOARD_SCH_INVALID','板级网表为空、未映射或与元数据冲突');
+      if(!Array.isArray(geom.components)||!geom.components.length||!['tracks','vias','componentPads'].every(k=>Array.isArray(geom[k])))
+        block('GEOMETRY_INCOMPLETE','几何数据不完整');
+      const effectiveSchParts = mapped ? boardSchNet.parts : parts;
+      for(const p of effectiveSchParts) boardParts.push({...p,boardKey});
+      if(new Set(effectiveSchParts.map(p=>p.ref)).size!==effectiveSchParts.length || boardSchNet?.anomalies?.duplicateRefdes?.length || boardSchNet?.anomalies?.pinNetConflicts?.length)
+        block('BOARD_SCH_CONFLICT','板级位号或引脚存在歧义');
       const effectiveSchByRef = new Map(effectiveSchParts.map((p) => [p.ref, p]));
       const multiBoardSharedUnmappedSch = rawBoards.length > 1 && !boardSchNet;
 
@@ -1266,7 +1276,9 @@ export function auditBundle(bundle, opts = {}) {
       const drcContradictory = (drcState === 'passed' && (drcTotal > 0 || drcViolations.length > 0))
         || (pcbDrc && pcbDrc.totalCount !== undefined && drcViolations.length > drcTotal);
 
-      if (!pcbDrcFile.exists || pcbDrcFile.error || !pcbDrc || drcStatus !== 'COMPLETE' || drcState === 'incomplete' || drcState === 'checking' || drcState === 'notChecked' || drcFailedItems > 0 || (drcState !== 'passed' && drcState !== 'failed') || drcContradictory) {
+      if (bEv.pcbDrc?.status!=='COMPLETE' || pcbDrc?.status!=='COMPLETE' ||
+          !Number.isSafeInteger(pcbDrc?.totalCount) || drcTotal<0 || pcbDrc?.failedItems!==0 ||
+          !Array.isArray(pcbDrc?.violations) || pcbDrc.error || !pcbDrcFile.exists || pcbDrcFile.error || !pcbDrc || drcStatus !== 'COMPLETE' || drcState === 'incomplete' || drcState === 'checking' || drcState === 'notChecked' || drcFailedItems > 0 || (drcState !== 'passed' && drcState !== 'failed') || drcContradictory) {
         addBoardFinding({
           severity: 'BLOCKER',
           category: 'PCB_DRC',
@@ -1302,7 +1314,8 @@ export function auditBundle(bundle, opts = {}) {
         || ratFile.error
         || !ratlines
         || !ratItems
-        || (ratMetaStatus && ratMetaStatus !== 'COMPLETE')
+        || ratMetaStatus !== 'COMPLETE' || ratObjStatus !== 'COMPLETE'
+        || !Number.isSafeInteger(ratlines.total) || ratlines.truncated!==false || ratlines.hasMore!==false
         || (ratObjStatus && ratObjStatus !== 'COMPLETE')
         || ratlines.hasMore === true
         || ratlines.truncated === true
@@ -1357,6 +1370,13 @@ export function auditBundle(bundle, opts = {}) {
       }
 
       if (limits) {
+        const capsOnPower=new Map();
+        for(const c of effectiveSchParts.filter(p=>isCapacitorRef(p.ref)&&!isDnpPart(p))){
+          const names=Object.values(c.pins||{}).map(pin=>String(pin?.net??pin).trim());
+          if(!names.some(n=>classifyNet(n)==='ground')) continue;
+          for(const n of names.filter(n=>classifyNet(n)==='power'))
+            capsOnPower.set(n,[...(capsOnPower.get(n)||[]),c.ref]);
+        }
         const compPads = Array.isArray(geom.componentPads) ? geom.componentPads : [];
         const pcbCompByRef = new Map((geom.components || []).filter((c) => c && c.designator).map((c) => [c.designator, c]));
         const padsByRef = new Map();
@@ -1697,8 +1717,8 @@ export function auditBundle(bundle, opts = {}) {
   // =========================================================================
   // 4. KEY IC EXTRACTION & FINAL VERDICT
   // =========================================================================
-  const keyIcs = parts.filter(isKeyIcPart).map((p) => ({
-    ref: p.ref, name: p.name, device: p.device, footprint: p.footprint, lcsc: p.lcsc, mpn: p.mpn,
+  const keyIcs = (boardParts.length?boardParts:parts).filter(isKeyIcPart).map((p) => ({
+    boardKey:p.boardKey, ref: p.ref, name: p.name, device: p.device, footprint: p.footprint, lcsc: p.lcsc, mpn: p.mpn,
     pinCount: Object.keys(p.pins || {}).length,
     pins: Object.entries(p.pins || {})
       .sort((a, b) => {
@@ -1810,7 +1830,7 @@ export function renderPinMatrixSkeleton(report) {
     return `${lines.join('\n')}\n`;
   }
   for (const ic of report.keyIcs) {
-    lines.push(`## ${escapeMdCell(ic.ref)} — \`${escapeMdCell(ic.device || ic.name || 'Unknown')}\`（LCSC: \`${escapeMdCell(ic.lcsc || '未填写')}\`，封装: \`${escapeMdCell(ic.footprint || '未填写')}\`，引脚数: ${ic.pinCount}）`);
+    lines.push(`## ${escapeMdCell((ic.boardKey || "SCH")+" / "+ic.ref)} — \`${escapeMdCell(ic.device || ic.name || 'Unknown')}\`（LCSC: \`${escapeMdCell(ic.lcsc || '未填写')}\`，封装: \`${escapeMdCell(ic.footprint || '未填写')}\`，引脚数: ${ic.pinCount}）`);
     lines.push('- **原厂 Datasheet 来源**：`<请填入手册文件名、版本/Rev、页码与引脚表号；缺失请标明并维持 UNVERIFIED>`', '');
     lines.push('| Pin# | Pin Name (Datasheet) | Pin Name (SCH) | Connected Net | Spec Requirement | 实测连接判断 | Status |');
     lines.push('| :--- | :--- | :--- | :--- | :--- | :--- | :--- |');
@@ -1829,6 +1849,7 @@ export function runAuditToDir(bundleDir, outDir, opts = {}) {
   const absOut = path.resolve(outDir);
   fs.mkdirSync(absOut, { recursive: true });
 
+  const lastRun=readJsonStrictOptional(path.join(absOut,'mechanical-audit.json')).data?.runId;
   fs.writeFileSync(path.join(absOut, 'mechanical-audit.json'), `${JSON.stringify(report, null, 2)}\n`, 'utf8');
   fs.writeFileSync(path.join(absOut, 'mechanical-audit.md'), renderAuditMarkdown(report), 'utf8');
   fs.writeFileSync(path.join(absOut, 'datasheet-pin-matrix-skeleton.md'), renderPinMatrixSkeleton(report), 'utf8');
@@ -1836,9 +1857,14 @@ export function runAuditToDir(bundleDir, outDir, opts = {}) {
   // Clean stale marker artifacts from previous runs before emitting current board markers (R2 P2 fix)
   const markersDir = path.join(absOut, 'markers');
   fs.mkdirSync(markersDir, { recursive: true });
+  if (fs.lstatSync(markersDir).isSymbolicLink()) throw Error('Unsafe markers directory');
   for (const f of fs.readdirSync(markersDir)) {
     if (f.endsWith('.json')) {
-      try { fs.unlinkSync(path.join(markersDir, f)); } catch (_) {}
+      const file=path.join(markersDir,f);
+      if(!fs.lstatSync(file).isFile()) continue;
+      const prior=readJsonStrictOptional(file).data;
+      if(['lceda-markers/1','lceda-markers-detail/1'].includes(prior?.schema) && prior.runId && prior.runId===lastRun && prior.target)
+        fs.unlinkSync(file);
     }
   }
 
@@ -1847,6 +1873,7 @@ export function runAuditToDir(bundleDir, outDir, opts = {}) {
     // R2-24: enforce containment so malicious boardKey with `..` can NEVER escape markersDir
     const shapePath = assertPathWithin(markersDir, path.join(markersDir, `${br.boardKey}.json`), `marker file (${br.boardKey})`);
     const detailPath = assertPathWithin(markersDir, path.join(markersDir, `${br.boardKey}-detail.json`), `marker detail (${br.boardKey})`);
+    if(fs.existsSync(shapePath)||fs.existsSync(detailPath)) throw Error('Marker name occupied: '+br.boardKey);
     const target = {
       projectUuid: report.projectUuid || null,
       documentUuid: br.boardUuid || null,

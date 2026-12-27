@@ -172,10 +172,12 @@ test('wrapPcbTransaction validates business failure, commit failure, and rollbac
     },
   });
 
-  const okFn = new AsyncFunction('eda', wrapPcbTransaction('return { moved: "R5" };', 'move-R5'));
+  const okFn = new AsyncFunction('eda', wrapPcbTransaction('return { ok:true, verified:true, moved: "R5" };', 'move-R5'));
   assert.equal((await okFn(makeMockEda())).transaction.committed, true);
 
   events.length = 0;
+  await assert.rejects(()=>new AsyncFunction('eda',wrapPcbTransaction('','empty'))(makeMockEda()),{code:'TX_BUSINESS_FAILURE'});
+  events.length=0;
   const bizFailFn = new AsyncFunction('eda', wrapPcbTransaction('return { ok: false };', 'biz'));
   await assert.rejects(() => bizFailFn(makeMockEda()), (e) => e.code === 'TX_BUSINESS_FAILURE');
   assert.deepEqual(events, [['begin', 'biz'], ['rollback', 'grp-1']]);

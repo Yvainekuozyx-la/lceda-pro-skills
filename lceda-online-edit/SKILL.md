@@ -38,7 +38,7 @@ description: Use when a user wants to inspect, export, annotate, or safely modif
    - 向用户输出清晰的 **拟改动清单**（目标文档、改动明细、影响范围、回退方式）；高风险改动（删器件/改网络/移动已布线器件/清布线/改规则/自动布线/重建铺铜）须经用户确认后执行。
 5. **激活校验、防中途焦点漂移、事务护栏与一致性屏障**
    - **激活即校验 + 中途防漂移**：切换图页或 PCB 后依次确认 `openDocument` 返回有效 `tabId`、`waitForDocumentReady` 为 `true`、且 `dmt_SelectControl.getCurrentDocumentInfo().uuid === targetUuid` 与 `parentProjectUuid` 匹配；在关键异步读取前后持续复核焦点未漂移；`try/finally` 恢复原焦点后校验并输出 `focusRestore` 结果。
-   - **PCB 写操作**：必须启用命令组事务（`invoke --tx-pcb` 或显式 `beginCommandGroup` / 业务结果回读断言 / `commitCommandGroup` / `rollbackCommandGroup`）。业务返回 `false` / `{ ok: false }` 亦会回滚；若回滚失败必须显式报 `ROLLBACK_FAILED`；若 `invoke` 超时（`REQUEST_TIMEOUT`），编辑器内脚本可能仍在运行，**严禁直接重试写操作**，必须先只读复查真实工程状态。
+   - **PCB 写操作**：必须启用命令组事务（`invoke --tx-pcb` 或显式 `beginCommandGroup` / 业务结果回读断言 / `commitCommandGroup` / `rollbackCommandGroup`）。使用 `--tx-pcb` 时必须回读实际修改对象并逐项断言，成功后返回 `{ ok: true, verified: true }`，缺任一标志都会回滚。包装器只能校验标志，不能证明调用方真的回读过；若回滚失败必须显式报 `ROLLBACK_FAILED`；若 `invoke` 超时（`REQUEST_TIMEOUT`），编辑器内脚本可能仍在运行，**严禁直接重试写操作**，必须先只读复查真实工程状态。
    - **SCH Source API 写操作**：写后按需检查 `SCH_SourceDocument.waitForPersistReady`（注意云端在线工程可返回 `notApplicable: true`，不能单凭此项证明云端落盘）、`SCH_Document.save()` 及 `SCH_Document.waitForAllDocsConsistent()`（检查 `result?.ok === true`，且仅在原理图编辑器激活时可用）。
    - **多页原理图防漏页**：`SCH_PrimitiveComponent.getAll(undefined, true)` 不会主动加载未打开图页，跨页读取前必须逐页激活并等待就绪。
 6. **业务结果二次校验与静态护栏边界**

@@ -372,10 +372,15 @@ test('R2-04..R2-10: evidence gate cross-verifies real files and blocks forged CO
       ratlines: { exists: true, data: { status: 'COMPLETE', items: [], total: 0, hasMore: false, truncated: false, error: null }, error: null },
       stackup: { exists: true, data: { stackup: { layers: [{ layerId: 1, kind: 'copper' }, { layerId: 2, kind: 'copper' }] }, layers: [] }, error: null },
       rules: { exists: true, data: { differentialPairs: [] }, error: null },
-      pcbGeometry: { exists: true, data: { components: [], componentPads: [], tracks: [], arcs: [], vias: [], netLengths: {} }, error: null },
+      pcbGeometry: { exists: true, data: { components: [{designator:"R1"}], componentPads: [], tracks: [], arcs: [], vias: [], netLengths: {} }, error: null },
     }],
   });
 
+  for(const mutate of [
+    b=>b.pcbDrc.data={state:'passed'}, b=>b.boardMeta.evidence.pcbDrc.status='FAILED',
+    b=>b.ratlines.data={items:[]}, b=>delete b.pcbGeometry,
+    b=>b.boardSchNetlist={exists:true,data:{parts:[]}}
+  ]){ const copy=baseClean();mutate(copy.boards[0]);assert.equal(auditBundle(copy).mechanicalVerdict,'BLOCKED'); }
   // Sanity baseline passes Stage 1 cleanly
   const okRes = auditBundle(baseClean(), { scope: 'full' });
   assert.equal(okRes.counts.BLOCKER, 0);
@@ -562,7 +567,7 @@ test('R2-17/18/19 + JLCPCB 0.15/0.25mm + worst-element coord + per-board schemat
     boards: [
       // Board A: own boardSchNetlist (only U1, C1), tests 0.15/0.25mm via -> P1 NOT P0, and 1 mil copper ARC -> P0 (R2-17)
       {
-        boardMeta: { boardKey: '01-boardA', name: 'BoardA', uuid: 'pcb-A', status: 'COMPLETE', evidence: { boardReady: { status: 'COMPLETE' }, pcbNetlist: { status: 'COMPLETE' } } },
+        boardMeta: { boardKey: '01-boardA', name: 'BoardA', uuid: 'pcb-A', status: 'COMPLETE', evidence: { boardReady: { status: 'COMPLETE' }, pcbNetlist: { status: 'COMPLETE' }, pcbDrc:{status:'COMPLETE'}, ratlines:{status:'COMPLETE'} } },
         boardSchNetlist: {
           data: {
             parts: [
@@ -602,7 +607,7 @@ test('R2-17/18/19 + JLCPCB 0.15/0.25mm + worst-element coord + per-board schemat
       },
       // Board B: worst-element coord test (worst via is 2nd entry @ (900, 950)) + PCB-side anomalies (R2-11)
       {
-        boardMeta: { boardKey: '02-boardB', name: 'BoardB', uuid: 'pcb-B', status: 'COMPLETE', evidence: { boardReady: { status: 'COMPLETE' }, pcbNetlist: { status: 'COMPLETE' } } },
+        boardMeta: { boardKey: '02-boardB', name: 'BoardB', uuid: 'pcb-B', status: 'COMPLETE', evidence: { boardReady: { status: 'COMPLETE' }, pcbNetlist: { status: 'COMPLETE' }, pcbDrc:{status:'COMPLETE'}, ratlines:{status:'COMPLETE'} } },
         boardSchNetlist: {
           data: {
             parts: [{ ref: 'R2', pins: { 1: { net: '3V3' }, 2: { net: 'I2C_SCL' } } }],
@@ -634,7 +639,7 @@ test('R2-17/18/19 + JLCPCB 0.15/0.25mm + worst-element coord + per-board schemat
       },
       // Board C: 8-layer board -> MUST emit DFM_LAYER_COUNT_UNSUPPORTED and NOT clamp to 6L (R2-18)
       {
-        boardMeta: { boardKey: '03-board8L', name: 'Board8L', uuid: 'pcb-8L', status: 'COMPLETE', evidence: { boardReady: { status: 'COMPLETE' }, pcbNetlist: { status: 'COMPLETE' } } },
+        boardMeta: { boardKey: '03-board8L', name: 'Board8L', uuid: 'pcb-8L', status: 'COMPLETE', evidence: { boardReady: { status: 'COMPLETE' }, pcbNetlist: { status: 'COMPLETE' }, pcbDrc:{status:'COMPLETE'}, ratlines:{status:'COMPLETE'} } },
         boardSchNetlist: { data: { parts: [{ ref: 'R2', pins: { 1: { net: '3V3' }, 2: { net: 'I2C_SCL' } } }] } },
         pcbNetlist: { data: { parts: [{ ref: 'R2', pins: { 1: { net: '3V3' }, 2: { net: 'I2C_SCL' } } }] } },
         pcbDrc: { data: { status: 'COMPLETE', state: 'passed', totalCount: 0, failedItems: 0, violations: [] } },
@@ -681,7 +686,9 @@ test('R2-17/18/19 + JLCPCB 0.15/0.25mm + worst-element coord + per-board schemat
   assert.ok(report.findings.some((f) => f.boardUuid === 'pcb-8L' && f.code === 'DFM_LAYER_COUNT_UNSUPPORTED'));
   assert.equal(report.findings.some((f) => f.boardUuid === 'pcb-8L' && f.code === 'JLC_VIA_DRILL_BELOW_CAPABILITY'), false);
 
-  // Markdown escaping
+  assert.ok(report.keyIcs.some(ic=>ic.boardKey==='01-boardA' && ic.ref==='U1'));
+  // Exercise escaping on the actual board-specific matrix.
+  report.keyIcs[0].pins[0].schPinName='VDD|1';
   const pinMd = renderPinMatrixSkeleton(report);
   assert.match(pinMd, /VDD\\\|1/);
   const auditMd = renderAuditMarkdown(report);
@@ -788,9 +795,10 @@ test('offline .eprj3 V3 multi-pad conflict, truncated log PARTIAL gate, path tra
     // Stale marker cleanup when reusing same auditDir with --scope sch-only (R2 P2)
     const markersBefore = fs.readdirSync(path.join(auditDir, 'markers')).filter((f) => f.endsWith('.json'));
     assert.ok(markersBefore.length >= 2);
+    fs.writeFileSync(path.join(auditDir,'markers','keep.json'),JSON.stringify({...payload,runId:'other'}));
     runAuditToDir(bundleDir, auditDir, { scope: 'sch-only' });
     const markersAfter = fs.readdirSync(path.join(auditDir, 'markers')).filter((f) => f.endsWith('.json'));
-    assert.equal(markersAfter.length, 0, 'Stale markers from previous run MUST be cleaned');
+    assert.deepEqual(markersAfter,['keep.json']);
 
     // Invalid profile / scope must fail loudly
     assert.throws(() => runAuditToDir(bundleDir, auditDir, { profile: 'unknown-fab' }), (e) => e.code === 'INVALID_PROFILE');
@@ -832,7 +840,7 @@ test('clean dual-IC board with pad-level decoupling produces zero BLOCKER/P0/P1 
       anomalies: { duplicateRefdes: [], pinNetConflicts: [] },
     },
     boards: [{
-      boardMeta: { boardKey: '01-main', name: 'Main', uuid: 'pcb-clean', status: 'COMPLETE', evidence: { boardReady: { status: 'COMPLETE' }, pcbNetlist: { status: 'COMPLETE' } } },
+      boardMeta: { boardKey: '01-main', name: 'Main', uuid: 'pcb-clean', status: 'COMPLETE', evidence: { boardReady: { status: 'COMPLETE' }, pcbNetlist: { status: 'COMPLETE' }, pcbDrc:{status:'COMPLETE'}, ratlines:{status:'COMPLETE'} } },
       pcbNetlist: {
         data: {
           parts: [
@@ -873,7 +881,23 @@ test('clean dual-IC board with pad-level decoupling produces zero BLOCKER/P0/P1 
   assert.equal(report.counts.P1, 0, JSON.stringify(report.findings));
   assert.equal(report.mechanicalVerdict, 'CONDITIONAL_PENDING_STAGE2_STAGE3');
 
+  for (const breakEvidence of [
+    b=>delete b.pcbDrc.data.totalCount,
+    b=>delete b.boardMeta.evidence.ratlines,
+    b=>b.pcbGeometry.data.components=[],
+    b=>b.boardSchNetlist={data:{parts:[]},exists:true},
+  ]) {
+    const bad=structuredClone(clean);
+    breakEvidence(bad.boards[0]);
+    assert.equal(auditBundle(bad,{scope:'full'}).mechanicalVerdict,'BLOCKED',String(breakEvidence));
+  }
   // Ensure offline extract-bundle.mjs has NO static top-level import of lceda-ctl.mjs
   const src = fs.readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../scripts/extract-bundle.mjs'), 'utf8');
   assert.doesNotMatch(src, /^import\b[^;]*?from\s+['"][^'"]*lceda-ctl\.mjs['"]/m);
+});
+
+test('normally closed contact and BOM flags do not prove DNP',async()=>{
+  const {isDnpPart}=await import('../scripts/audit-bundle.mjs');
+  assert.equal(isDnpPart({ref:'SW1',name:'NC contact'}),false);
+  assert.equal(isDnpPart({ref:'U1',addIntoBom:false}),false);
 });

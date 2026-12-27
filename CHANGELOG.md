@@ -1,5 +1,12 @@
 # 更新日志 / Changelog
 
+## 2026-12-27 · 工程复核与证据校验 / Engineering and evidence checks
+
+- 修复板级空网表、跨板引脚与去耦、缺失 DRC、飞线及几何、NC 误判、旧标记清理。采集仅写空目录，事务须回读后明确返回两个成功标志。
+- Add V3 archive import, three net sources, pin evidence, functional groups, regulator paths, thermal and analog estimates, alternative checks and per-reference changes.
+- SMT 新增原文件摘要、MPN、同象限方向和清单一致性检查。手焊方向独立复核。旧报告须重建。
+- Breaking changes include fresh capture destinations, explicit tx flags, and hashed evidence. 46 Node and 4 Python tests. Real exports and registered preview landmarks replayed. No authenticated production approval was available.
+
 ## 2026-12-27 · 入库修复 / Calibration export fix
 
 - 工程确认须有同板、同版本、同图的人工确认凭据。自动确认、待确认、清单重复或漏项阻塞导出。旧记录缺凭据需重新核实。

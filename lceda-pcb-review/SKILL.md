@@ -1,9 +1,13 @@
 ---
 name: lceda-pcb-review
-description: Use when reviewing JLCEDA Pro / EasyEDA Pro schematics or PCBs (嘉立创EDA专业版), checking circuit connections, pinouts, PCB layout, SI/PI, thermal design, DFM, SMT, BOM/CPL 位号、料号、坐标和贴片方向, or fabrication readiness, including online projects and offline .eprj3 folders.
+description: Use when reviewing JLCEDA Pro / EasyEDA Pro schematics or PCBs (嘉立创EDA专业版), checking circuit connections, pinouts, PCB layout, SI/PI, thermal design, DFM, SMT, BOM/CPL 位号、料号、坐标和贴片方向, or fabrication readiness, including online projects and offline .eprj3 folders, .epro2 V3 packages, power budgets, analog checks and incremental review.
 ---
 
 # LCEDA Pro Schematic & PCB Deep Review (`lceda-pcb-review`)
+
+## Engineering workflow / 工程复核
+
+先读 [中文速查](references/engineering.md) 或 [English guide](references/engineering.en.md)。每次采集用空目录。遇到 .epro2 先用 import-epro2.py。正常运行原有四阶段，再按板用 engineering.mjs 交叉核对独立静态网表、客户端 SCH 和 PCB。保留所有冲突、未验证项、模型输入及来源。引脚与替代件需要确切型号、原厂页和库定义。对有依据的电源和模拟电路计算并报告假设。改版时传 --previous，重新检查全板。禁止用补充报告、自动分组或预览消除主报告阻塞。入库先读 [凭据规则](references/placement.md)。
 
 ## Overview
 

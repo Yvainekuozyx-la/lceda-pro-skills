@@ -67,8 +67,15 @@ Follow the [evidence example and official sources](lceda-pcb-review/references/p
 node lceda-pcb-review/scripts/review-placement.mjs --audit audit.json --evidence evidence.json --save next.json
 ```
 
+## Engineering review
+
+Use the [quick reference](lceda-pcb-review/references/engineering.en.md) for V3 .epro2 imports (Python 3.9+ and Node), per-board three-source comparison, pin evidence, power paths, analog estimates, substitute screening and revision differences. Extraction needs an empty destination. Offline results cannot establish client DRC or assembly orientation. New --tx-pcb scripts must read back and assert changes, then return `{ok:true, verified:true}`. Regenerate old SMT reports with --rules. Placement export checks file hashes, MPN and explicit human approval.
+
+Regression coverage includes a public ESP32-S3 archive, a local CD4060 capture, and PD manufacturing exports with nine fault injections. Official preview replay is a negative test. Successful receipt-based export uses synthetic fixtures only.
+
 ## Run regression tests
 
 ```bash
-node --test lceda-online-edit/test/lceda-ctl.test.mjs lceda-pcb-review/test/review-pipeline.test.mjs lceda-pcb-review/test/smt.test.mjs
+node --test lceda-online-edit/test/lceda-ctl.test.mjs lceda-pcb-review/test/review-pipeline.test.mjs lceda-pcb-review/test/smt.test.mjs lceda-pcb-review/test/engineering.test.mjs
+python lceda-pcb-review/test/import_epro2_test.py
 ```

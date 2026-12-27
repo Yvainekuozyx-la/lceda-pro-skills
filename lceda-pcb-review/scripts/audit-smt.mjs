@@ -1,9 +1,12 @@
+import {createHash} from 'node:crypto';
+const hashes={};
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 function read(p) {
   const bytes = readFileSync(p);
+  hashes[p]=createHash('sha256').update(bytes).digest('hex');
   const encoding = bytes[0] === 255 && bytes[1] === 254 ? 'utf-16le' : 'utf-8';
   return new TextDecoder(encoding, {fatal:true}).decode(bytes);
 }
@@ -45,7 +48,7 @@ function csv(path, fields) {
   const header = rows.shift().map(x=>norm(x).replace(/\s/g,''));
   const columns = Object.entries(fields).map(([key,aliases])=>{
     const ids = header.flatMap((h,i)=>aliases.split('|').includes(h)?[i]:[]);
-    requireData(ids.length<=1 && (ids.length || ['footprint','part','qty','dnp'].includes(key)),path+' 缺列或重列 '+key);
+    requireData(ids.length<=1 && (ids.length || ['mpn','footprint','part','qty','dnp'].includes(key)),path+' 缺列或重列 '+key);
     return [key,ids[0]];
   });
   return rows.map((r,i)=>{
@@ -75,11 +78,11 @@ function expand(value) {
 }
 
 // Only reuse orientation. Origin and center offsets are specific to the board.
-function lookup(entries,part,footprint,layer,profile,offset) {
+function lookup(entries,part,footprint,layer,profile,offset,mpn) {
   if (!/^C\d+$/.test(part) || !footprint || !layer || !profile || !offset) return;
   const matches=entries.filter(e=>e.verified===true && e.source?.trim() &&
     norm(e.lcsc)===part && e.footprint===footprint && e.side===layer && e.profile===profile);
-  if(matches.length!==1) return;
+  if(matches.length!==1 || (matches[0].mpn && norm(matches[0].mpn)!==mpn)) return;
   const {sign,zeroDeg,source}=matches[0];
   return {sign,zeroDeg,source,dxMm:offset.dxMm,dyMm:offset.dyMm,profile,footprint};
 }
@@ -105,6 +108,7 @@ function audit() {
   }
   function net(path,label) {
     const n=json(path);
+    if(n.anomalies?.pinNetConflicts?.length) flag('*',label+'_PIN_CONFLICT',n.anomalies.pinNetConflicts);
     if (n.anomalies?.duplicateRefdes?.length) flag('*',label+'_DUPLICATES',n.anomalies.duplicateRefdes);
     return index(n.parts,'ref',label);
   }
@@ -112,7 +116,7 @@ function audit() {
   const pcb = net(join(v.board,'pcb-netlist.json'),'PCB');
   const geo = index(json(join(v.board,'pcb-geometry.json')).components,'designator','GEOMETRY');
   const ref = 'DESIGNATOR|DESIGNATORS|REF|REFERENCES|元件编号|REFDES|REFERENCE|位号|元件位号';
-  const bom = index(csv(v.bom,{ref,footprint:'FOOTPRINT|封装|PACKAGE',part:'LCSC|LCSC#|LCSC料号|立创商城编号|LCSCPART|LCSCPART#|LCSCPARTNUMBER|JLCPCBPART#|SUPPLIERPART|供应商编号|立创编号|嘉立创编号',qty:'QTY|QTYPERBOARD|用量|QUANTITY|数量',dnp:'DNP|不贴'}).flatMap(b=>{
+  const bom = index(csv(v.bom,{ref,mpn:'MPN|MANUFACTURERPART|MANUFACTURERPARTNUMBER|制造商料号',footprint:'FOOTPRINT|封装|PACKAGE',part:'LCSC|LCSC#|LCSC料号|立创商城编号|LCSCPART|LCSCPART#|LCSCPARTNUMBER|JLCPCBPART#|SUPPLIERPART|供应商编号|立创编号|嘉立创编号',qty:'QTY|QTYPERBOARD|用量|QUANTITY|数量',dnp:'DNP|不贴'}).flatMap(b=>{
     const refs=expand(b.ref);
     requireData(refs.length,'BOM 空位号 '+b.record);
     if (b.qty!==undefined && number(b.qty)!==refs.length) flag(b.ref,'BOM_QUANTITY',b,'CONFLICT');
@@ -124,6 +128,9 @@ function audit() {
     const s=sch.get(r), p=pcb.get(r), g=geo.get(r), b=bom.get(r), c=cpl.get(r);
     const d={ref:r,bom:b,cpl:c,pcb:g && {x:g.x,y:g.y,angle:g.rotation,layer:g.layer},exclude:exceptions[r]};
     details.push(d);
+    const models=[s?.mpn,p?.mpn,b?.mpn].map(norm).filter(Boolean);
+    d.mpn=models[0];
+    if(new Set(models).size>1) flag(r,'MPN_CONFLICT',models,'CONFLICT');
     const feature = exceptions[r]==='MECHANICAL' && (s || p || g);
     if ((!s || !p || !g) && !feature) flag(r,'DESIGN_SCOPE',{sch:!!s,pcb:!!p,geometry:!!g});
     if (exceptions[r]) {
@@ -146,7 +153,7 @@ function audit() {
     d.footprint=footprint;
     if (new Set([s?.footprint,p?.footprint,b?.footprint].filter(Boolean)).size>1)
       flag(r,'CHECK_FOOTPRINT',[s?.footprint,p?.footprint,b?.footprint]);
-    const k=calibration[r] ?? lookup(library,ids[3],footprint,side(c.layer),rules.profile,rules.offsets?.[r]);
+    const k=calibration[r] ?? lookup(library,ids[3],footprint,side(c.layer),rules.profile,rules.offsets?.[r],d.mpn);
     const xy=[c.x,c.y].map(x=>number(x.replace(/\s*mm$/i,'')));
     const angle=number(c.angle.replace(/°$/,''));
     if (![...xy,angle,number(g.x),number(g.y),number(g.rotation)].every(valid)) {
@@ -181,7 +188,7 @@ function audit() {
       bomRecord:d?.bom?.record,cplRecord:d?.cpl?.record,pcb:d?.pcb,
       evidence:{pcbView:null,datasheetPage:null,assemblyPreview:null,observation:null,status:'UNVERIFIED'}};
   });
-  return {design:{board:rules.board,revision:rules.revision,profile:rules.profile},inputs:v,checklist,status:issues.length?'BLOCKED':'FILES_ALIGNED',manualPreviewRequired:true,issues,details};
+  return {hashes,design:{board:rules.board,revision:rules.revision,profile:rules.profile},inputs:v,checklist,status:issues.length?'BLOCKED':'FILES_ALIGNED',manualPreviewRequired:true,issues,details};
 }
 try {
   const report=audit();

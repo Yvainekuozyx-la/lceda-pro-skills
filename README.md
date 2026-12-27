@@ -2,7 +2,7 @@
 
 # lceda-pro-skills
 
-[English](README.en.md) · [更新日志](CHANGELOG.md)
+[English](README.en.md) · [工程速查](lceda-pcb-review/references/engineering.md) · [更新日志](CHANGELOG.md)
 
 **嘉立创 EDA 专业版（JLCEDA Pro / EasyEDA Pro V4.1+）AI Agent Skills**
 
@@ -10,11 +10,19 @@
 
 [![JLCEDA Pro](https://img.shields.io/badge/JLCEDA_Pro-%3E%3D_4.1.94_(Full_4.1.118%2B)-2563EB)](#环境要求与安装)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D_18-339933?logo=node.js&logoColor=white)](#环境要求与安装)
-[![Tests](https://img.shields.io/badge/Unit_Tests-37%2F37_Passing-16A34A)](#运行单元测试)
+[![Tests](https://img.shields.io/badge/Unit_Tests-50%2F50_Passing-16A34A)](#运行单元测试)
 [![Agents](https://img.shields.io/badge/Skills-Antigravity_%C2%B7_Codex_%C2%B7_Claude_Code-7C3AED)](#安装与触发示例)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B)](LICENSE)
 
 </div>
+
+## 工程复核升级
+
+[中文速查](lceda-pcb-review/references/engineering.md) · [English quick reference](lceda-pcb-review/references/engineering.en.md)
+
+支持 V3 .epro2 离线导入（Python 3.9+ 和 Node）、按板三方网表比对、逐脚证据核查、电源路径与预算、模拟估算、替代件初筛和版本差异。采集须用空目录。离线数据不能证明客户端 DRC 或贴装方向正确。旧 SMT 报告请带 --rules 重跑，入库新增文件摘要、型号及人工确认核验。--tx-pcb 脚本回读断言后必须返回 `{ok:true, verified:true}`。
+
+实测覆盖 ESP32-S3 归档、CD4060 客户端采集和 PD 板送厂文件。官方预览只验证偏差与拦截，生产确认成功路径使用模拟凭据。
 
 ---
 
@@ -193,15 +201,18 @@ lceda-pro-skills/
     ├── references/
     │   ├── datasheet-pin-checklist.md
     │   ├── layout-si-pi-dfm-jlc.md
+    │   ├── engineering.md / engineering.en.md
     │   ├── placement.md
     │   ├── smt.md
     │   └── report-template.md
     ├── scripts/
+    │   ├── engineering.mjs / import-epro2.py
     │   ├── extract-bundle.mjs
     │   ├── review-placement.mjs
     │   ├── audit-smt.mjs
     │   └── audit-bundle.mjs
     └── test/
+        ├── engineering.test.mjs / import_epro2_test.py
         ├── smt.test.mjs
         └── review-pipeline.test.mjs
 ```
@@ -211,7 +222,8 @@ lceda-pro-skills/
 ## 运行单元测试
 
 ```bash
-node --test lceda-online-edit/test/lceda-ctl.test.mjs lceda-pcb-review/test/review-pipeline.test.mjs lceda-pcb-review/test/smt.test.mjs
+node --test lceda-online-edit/test/lceda-ctl.test.mjs lceda-pcb-review/test/review-pipeline.test.mjs lceda-pcb-review/test/smt.test.mjs lceda-pcb-review/test/engineering.test.mjs
+python lceda-pcb-review/test/import_epro2_test.py
 ```
 
 ---
@@ -220,7 +232,7 @@ node --test lceda-online-edit/test/lceda-ctl.test.mjs lceda-pcb-review/test/revi
 
 | 验证维度 | 状态 | 说明 |
 | :--- | :---: | :--- |
-| 单元测试与对抗回归（`node --test`） | **✅ 已实测通过（37/37）** | 覆盖 SMT 编码、位号、数量、料号、位置与角度、静态护栏绕过、焦点漂移、五态证据防伪、多物理焊盘冲突、V3 `\|\|\|` 与截断行区分、8 层/未知叠层、圆弧 DFM、Type-C CC/Rd、路径穿越阻断与旧 Marker 清理 |
+| 单元测试与对抗回归（Node 46 + Python 4） | **✅ 已实测通过（50/50）** | 覆盖 SMT 编码、位号、数量、料号、位置与角度、静态护栏绕过、焦点漂移、五态证据防伪、多物理焊盘冲突、V3 `\|\|\|` 与截断行区分、8 层/未知叠层、圆弧 DFM、Type-C CC/Rd、路径穿越阻断与旧 Marker 清理 |
 | 基础真机无头链路（`SmokeBoard`） | **✅ 已实测通过** | `JLCEDA Pro 4.1.128.eafc08c8`（`HALF_OFFLINE`）：`doc` → `doctor` → `sessions` → `inspect` → `snapshot`（`baselineComplete: true` + 双截图）→ `extract-bundle` → `audit-bundle` → `mark`/`unmark` → `close --destroy` |
 | PCB 原子事务与双路径回滚（`FullSmokeBoard`） | **✅ 已实测通过** | 提交 2 线 2 孔 2 焊盘；抛错与 `return false` 双路径回滚后精确保持原状；`0.15/0.25 mm` 过孔分级与 7 坐标画布标定通过 |
 | 多器件带封装焊盘审板（`blink.eprj3`） | **✅ 已实测通过** | 在线 `schNetlist`/`pcbNetlist` 6 脚零差异、`componentPads` 6/6 `COMPLETE`、`schConsistent`/`schDrc`/`pcbDrc`/`ratlines` 全 `COMPLETE`；离线 `.epcb2` 正确解码 `PAD_NET`（`parseErrorCount: 0`） |
