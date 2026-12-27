@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {compareBoards} from './check-client.mjs';
 const hashes={};
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -48,7 +49,7 @@ function csv(path, fields) {
   const header = rows.shift().map(x=>norm(x).replace(/\s/g,''));
   const columns = Object.entries(fields).map(([key,aliases])=>{
     const ids = header.flatMap((h,i)=>aliases.split('|').includes(h)?[i]:[]);
-    requireData(ids.length<=1 && (ids.length || ['mpn','footprint','part','qty','dnp'].includes(key)),path+' 缺列或重列 '+key);
+    requireData(ids.length<=1 && (ids.length || ['mpn','footprint','part','qty','dnp','refX','refY','smd'].includes(key)),path+' 缺列或重列 '+key);
     return [key,ids[0]];
   });
   return rows.map((r,i)=>{
@@ -88,7 +89,7 @@ function lookup(entries,part,footprint,layer,profile,offset,mpn) {
 }
 
 function audit() {
-  const {values:v} = parseArgs({options:Object.fromEntries(['board','sch','bom','cpl','rules','library','checklist'].map(k=>[k,{type:'string'}]))});
+  const {values:v} = parseArgs({options:Object.fromEntries(['board','sch','bom','cpl','rules','library','checklist','offline'].map(k=>[k,{type:'string'}]))});
   for (const k of ['board','bom','cpl']) requireData(v[k],'缺少 --'+k);
   const rules = v.rules ? json(v.rules) : {};
   const library=v.library ? json(v.library) : [];
@@ -114,7 +115,16 @@ function audit() {
   }
   const sch = net(v.sch ?? join(v.board,'sch-netlist.json'),'SCH');
   const pcb = net(join(v.board,'pcb-netlist.json'),'PCB');
-  const geo = index(json(join(v.board,'pcb-geometry.json')).components,'designator','GEOMETRY');
+  const geometry=json(join(v.board,'pcb-geometry.json'));
+  let pairedOrigin;
+  if (v.offline) {
+    const off={meta:json(join(v.offline,'board-meta.json')),geometry:json(join(v.offline,'pcb-geometry.json'))};
+    const live={meta:json(join(v.board,'board-meta.json')),geometry};
+    const comparison=compareBoards(off,live);
+    if (comparison.issues.length) flag('*','OFFLINE_MISMATCH',comparison.issues,'CONFLICT');
+    else pairedOrigin=comparison.canvasOrigin;
+  }
+  const geo = index(geometry.components,'designator','GEOMETRY');
   const ref = 'DESIGNATOR|DESIGNATORS|REF|REFERENCES|元件编号|REFDES|REFERENCE|位号|元件位号';
   const bom = index(csv(v.bom,{ref,mpn:'MPN|MANUFACTURERPART|MANUFACTURERPARTNUMBER|制造商料号',footprint:'FOOTPRINT|封装|PACKAGE',part:'LCSC|LCSC#|LCSC料号|立创商城编号|LCSCPART|LCSCPART#|LCSCPARTNUMBER|JLCPCBPART#|SUPPLIERPART|供应商编号|立创编号|嘉立创编号',qty:'QTY|QTYPERBOARD|用量|QUANTITY|数量',dnp:'DNP|不贴'}).flatMap(b=>{
     const refs=expand(b.ref);
@@ -122,7 +132,7 @@ function audit() {
     if (b.qty!==undefined && number(b.qty)!==refs.length) flag(b.ref,'BOM_QUANTITY',b,'CONFLICT');
     return refs.map(ref=>({...b,ref}));
   }),'ref','BOM');
-  const cpl = index(csv(v.cpl,{ref,x:'MIDX|CENTERX|X|中心X|中心坐标X',y:'MIDY|CENTERY|Y|中心Y|中心坐标Y',layer:'LAYER|SIDE|层|所在层',angle:'ROTATION|ANGLE|旋转|角度|旋转角度'}),'ref','CPL');
+  const cpl = index(csv(v.cpl,{ref,refX:'REFX',refY:'REFY',smd:'SMD',x:'MIDX|CENTERX|X|中心X|中心坐标X',y:'MIDY|CENTERY|Y|中心Y|中心坐标Y',layer:'LAYER|SIDE|层|所在层',angle:'ROTATION|ANGLE|旋转|角度|旋转角度'}),'ref','CPL');
   const exceptions = rules.exclude ?? {}, calibration = rules.calibration ?? {};
   for (const r of new Set([...sch.keys(),...pcb.keys(),...geo.keys(),...bom.keys(),...cpl.keys(),...Object.keys(exceptions),...Object.keys(calibration)])) {
     const s=sch.get(r), p=pcb.get(r), g=geo.get(r), b=bom.get(r), c=cpl.get(r);
@@ -147,6 +157,7 @@ function audit() {
     if (new Set(known).size>1) flag(r,'LCSC_MISMATCH',ids,'CONFLICT');
     if (!known.includes(ids[3]) || !ids.slice(0,3).some(x=>known.includes(x))) flag(r,'LCSC_INCOMPLETE',ids);
     if (!c || !g) continue;
+    if (c.smd && !/^(YES|TRUE|1|Y|是)$/i.test(c.smd.trim())) flag(r,'CHECK_ASSEMBLY_METHOD',c.smd);
     if (!side(g.layer) || !side(c.layer)) flag(r,'UNKNOWN_LAYER',d);
     else if (side(g.layer)!==side(c.layer)) flag(r,'SIDE_MISMATCH',d,'CONFLICT');
     const footprint=s?.footprint || p?.footprint || b?.footprint;
@@ -161,6 +172,13 @@ function audit() {
       continue;
     }
     d.deltaRaw=[xy[0]-g.x*0.0254,xy[1]-g.y*0.0254,angle-g.rotation];
+    // Diagnostic only. Neither Ref nor Mid defines the feeder's zero angle.
+    const origin=pairedOrigin??geometry.canvasOrigin;
+    if (origin?.source==='V3 CANVAS' && [origin.xMil,origin.yMil].every(valid)) {
+      const delta=([x,y])=>[x-(g.x-origin.xMil)*0.0254,y-(g.y-origin.yMil)*0.0254];
+      const reference=[c.refX,c.refY].map(x=>number(String(x??'').replace(/mm$/i,'')));
+      d.canvasCheck={midMm:delta(xy),referenceMm:reference.every(valid)?delta(reference):null};
+    }
     if (!k?.source?.trim() || ![k.dxMm,k.dyMm,k.zeroDeg].every(valid) || ![1,-1].includes(k.sign)) {
       flag(r,'CHECK_ORIGIN_AND_ZERO',d.deltaRaw);
       continue;

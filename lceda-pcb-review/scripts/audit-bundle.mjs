@@ -278,6 +278,13 @@ export function isCopperLayerId(layerId) {
   return id === 1 || id === 2 || (id >= 15 && id <= 44);
 }
 
+export function needsIcDecoupling(p) {
+  if (!isKeyIcPart(p) || isConnectorRef(p.ref) || /^(Y|X|Q|M)\d+/i.test(p.ref) || isDnpPart(p)) return false;
+  if (/^(?:CONN|LED)-(?:TH|SMD)(?:_|$)/i.test(p.footprint??'')) return false;
+  const names=Object.values(p.pins??{}).map(pin=>String(pin?.name??'').trim().toUpperCase()).sort();
+  return names.join(',')!=='D,G,S';
+}
+
 export function isKeyIcPart(part) {
   const ref = String(part.ref || '');
   const pinCount = Object.keys(part.pins || {}).length;
@@ -850,7 +857,7 @@ export function auditBundle(bundle, opts = {}) {
   }
 
   for (const p of parts) {
-    if (!isKeyIcPart(p) || isConnectorRef(p.ref) || /^(Y|X|Q|M)\d+/i.test(p.ref) || isDnpPart(p)) continue;
+    if (!needsIcDecoupling(p)) continue;
     const icPowerNets = new Set();
     for (const info of Object.values(p.pins || {})) {
       const net = typeof info === 'string' ? info.trim() : String((info && info.net) || '').trim();
@@ -1388,7 +1395,7 @@ export function auditBundle(bundle, opts = {}) {
 
         let decouplingFallbackWarned = false;
         for (const p of effectiveSchParts) {
-          if (!isKeyIcPart(p) || isConnectorRef(p.ref) || /^(Y|X|Q|M)\d+/i.test(p.ref) || isDnpPart(p)) continue;
+          if (!needsIcDecoupling(p)) continue;
           const icPowerEntries = Object.entries(p.pins || {})
             .map(([pinNum, info]) => ({ pinNum, net: typeof info === 'string' ? info.trim() : String((info && info.net) || '').trim() }))
             .filter((x) => classifyNet(x.net) === 'power');

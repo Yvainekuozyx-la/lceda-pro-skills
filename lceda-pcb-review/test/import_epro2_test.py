@@ -27,7 +27,7 @@ class ArchiveTest(unittest.TestCase):
         pcb = header('PCB', 'board')
         counts, body = self.convert_content('nested/export.epru',
             header('SCH_PAGE', 'one') + header('SCH_PAGE', 'two') + pcb + header('DEVICE', 'ignore'))
-        self.assertEqual(counts, {'PCB': 1, 'SCH_PAGE': 2})
+        self.assertEqual(counts, {'PCB': 1, 'SCH_PAGE': 2, 'DEVICE': 1})
         self.assertEqual(body, pcb)
 
     def test_duplicate(self):

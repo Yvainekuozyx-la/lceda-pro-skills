@@ -9,9 +9,21 @@ node lceda-pcb-review/scripts/engineering.mjs --board capture/boards/01-main --s
 node lceda-pcb-review/scripts/engineering.mjs --board capture/boards/01-main --sch capture/sch-netlist.json --static static.json --spec spec.json --previous current.json > next.json
 ```
 
-The first pair accepts unencrypted V3 .epru or DOCHEAD-based .esch2 and .epcb2 records. Use a fresh directory. Limits are 5,000 entries and 256 MiB expanded. Inspect documents and archiveSha256 in meta.json. Offline captures lack client DRC and embedded pad coordinates.
+The first pair accepts unencrypted V3 .epru or DOCHEAD-based .esch2 and .epcb2 records. Use a fresh directory. Limits are 5,000 entries and 256 MiB expanded. Inspect documents and archiveSha256 in meta.json. Offline captures reconstruct supported footprint pad anchors but lack client DRC.
 
 For the second pair, substitute actual paths from a separate capture. Use matching board-specific sources. Only --board is required. Use UTF-8 JSON (pipe to Set-Content -Encoding utf8 in Windows PowerShell 5.1). Example static input is `[{"nets":[{"name":"VCC","pins":[{"ref":"U1","num":"16","name":"VDD"}]}]}]`. Reference, number and net are exact. Reconcile aliases, duplicate endpoints, missing pins and page scopes manually. Check datasheet, symbol, schematic and physical pads. MATCH describes supplied data only.
+
+## Client cross-check
+
+Use a fresh --session capture and the same board revision. Replace the sample directories. Inspect the client audit independently even when positions match. Add --rules for independently calibrated placements.
+
+```bash
+node lceda-pcb-review/scripts/check-client.mjs --offline fresh/boards/01-PCB-1 --client capture/boards/01-PCB1
+node lceda-pcb-review/scripts/audit-bundle.mjs --bundle capture --out client-report
+node lceda-pcb-review/scripts/audit-smt.mjs --board capture/boards/01-PCB1 --sch capture/sch-netlist.json --offline fresh/boards/01-PCB-1 --bom capture/bom.csv --cpl placement.csv
+```
+
+Match board UUID, components and pad IDs, pin numbers, nets, layers and coordinates. Compare angles modulo 360 and allow 0.05 mil per axis for displayed precision. Mirror local Y before rotation for the bottom side. Resolve direct Footprint or Device metadata. Missing mappings or pad offsets above 0.02 mil stay unresolved. These are software thresholds, not manufacturing tolerances. PLACEMENT_MATCH excludes traces, DRC and production approval. canvasCheck separates Mid/Ref residuals in mm. Confirm non-SMD rows against the assembly plan. No automatic offset learning.
 
 ## Example spec.json
 

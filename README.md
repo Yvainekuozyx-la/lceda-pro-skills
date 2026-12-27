@@ -10,11 +10,15 @@
 
 [![JLCEDA Pro](https://img.shields.io/badge/JLCEDA_Pro-%3E%3D_4.1.94_(Full_4.1.118%2B)-2563EB)](#环境要求与安装)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D_18-339933?logo=node.js&logoColor=white)](#环境要求与安装)
-[![Tests](https://img.shields.io/badge/Unit_Tests-50%2F50_Passing-16A34A)](#运行单元测试)
+[![Tests](https://img.shields.io/badge/Unit_Tests-56%2F56_Passing-16A34A)](#运行单元测试)
 [![Agents](https://img.shields.io/badge/Skills-Antigravity_%C2%B7_Codex_%C2%B7_Claude_Code-7C3AED)](#安装与触发示例)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B)](LICENSE)
 
 </div>
+
+## 客户端与离线交叉验证
+
+V3 支持封装内焊盘、底层镜像与画布原点。运行 [客户端复核](lceda-pcb-review/references/engineering.md) 对比离线包与桌面采集。三块实板设计共 379 个焊盘，最大单轴差 0.05 mil。真实客户端工程副本验证了事务回滚、提交和恢复。机贴方式未明确、缺独立校准或人工生产凭据时继续拦截。
 
 ## 工程复核升级
 
@@ -206,6 +210,7 @@ lceda-pro-skills/
     │   ├── smt.md
     │   └── report-template.md
     ├── scripts/
+    │   ├── check-client.mjs
     │   ├── engineering.mjs / import-epro2.py
     │   ├── extract-bundle.mjs
     │   ├── review-placement.mjs
@@ -232,7 +237,7 @@ python lceda-pcb-review/test/import_epro2_test.py
 
 | 验证维度 | 状态 | 说明 |
 | :--- | :---: | :--- |
-| 单元测试与对抗回归（Node 46 + Python 4） | **✅ 已实测通过（50/50）** | 覆盖 SMT 编码、位号、数量、料号、位置与角度、静态护栏绕过、焦点漂移、五态证据防伪、多物理焊盘冲突、V3 `\|\|\|` 与截断行区分、8 层/未知叠层、圆弧 DFM、Type-C CC/Rd、路径穿越阻断与旧 Marker 清理 |
+| 单元测试与对抗回归（Node 52 + Python 4） | **✅ 已实测通过（56/56）** | 覆盖 SMT 编码、位号、数量、料号、位置与角度、静态护栏绕过、焦点漂移、五态证据防伪、多物理焊盘冲突、V3 `\|\|\|` 与截断行区分、8 层/未知叠层、圆弧 DFM、Type-C CC/Rd、路径穿越阻断与旧 Marker 清理 |
 | 基础真机无头链路（`SmokeBoard`） | **✅ 已实测通过** | `JLCEDA Pro 4.1.128.eafc08c8`（`HALF_OFFLINE`）：`doc` → `doctor` → `sessions` → `inspect` → `snapshot`（`baselineComplete: true` + 双截图）→ `extract-bundle` → `audit-bundle` → `mark`/`unmark` → `close --destroy` |
 | PCB 原子事务与双路径回滚（`FullSmokeBoard`） | **✅ 已实测通过** | 提交 2 线 2 孔 2 焊盘；抛错与 `return false` 双路径回滚后精确保持原状；`0.15/0.25 mm` 过孔分级与 7 坐标画布标定通过 |
 | 多器件带封装焊盘审板（`blink.eprj3`） | **✅ 已实测通过** | 在线 `schNetlist`/`pcbNetlist` 6 脚零差异、`componentPads` 6/6 `COMPLETE`、`schConsistent`/`schDrc`/`pcbDrc`/`ratlines` 全 `COMPLETE`；离线 `.epcb2` 正确解码 `PAD_NET`（`parseErrorCount: 0`） |

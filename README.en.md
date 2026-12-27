@@ -67,6 +67,10 @@ Follow the [evidence example and official sources](lceda-pcb-review/references/p
 node lceda-pcb-review/scripts/review-placement.mjs --audit audit.json --evidence evidence.json --save next.json
 ```
 
+## Client and offline cross-check
+
+See the [client workflow](lceda-pcb-review/references/engineering.en.md). V3 pad reconstruction includes bottom mirroring and canvas origins. Three designs matched 379 pad anchors within 0.05 mil per axis. A desktop project copy exercised rollback, commit and restore. Non-SMD rows require assembly review. Missing calibration or manual approval still blocks library export. Regression suite includes 52 Node and four Python tests.
+
 ## Engineering review
 
 Use the [quick reference](lceda-pcb-review/references/engineering.en.md) for V3 .epro2 imports (Python 3.9+ and Node), per-board three-source comparison, pin evidence, power paths, analog estimates, substitute screening and revision differences. Extraction needs an empty destination. Offline results cannot establish client DRC or assembly orientation. New --tx-pcb scripts must read back and assert changes, then return `{ok:true, verified:true}`. Regenerate old SMT reports with --rules. Placement export checks file hashes, MPN and explicit human approval.

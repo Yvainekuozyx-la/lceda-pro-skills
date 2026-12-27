@@ -8,7 +8,7 @@ import tempfile
 from zipfile import ZipFile
 
 def convert(archive, dest):
-    suffixes = {'SCH_PAGE': 'esch2', 'PCB': 'epcb2'}
+    suffixes = {'SCH_PAGE': 'esch2', 'PCB': 'epcb2', 'FOOTPRINT': 'efoo2', 'DEVICE':'edev2'}
     counts = {}
     seen = set()
     with ZipFile(archive) as z:
@@ -19,7 +19,7 @@ def convert(archive, dest):
             name=f.filename.replace('\\','/')
             if f.flag_bits & 1 or ':' in name or name.startswith('/') or '..' in name.split('/'):
                 raise ValueError('Encrypted or unsafe entry')
-            if Path(name).suffix.lower() not in {'.epru','.esch2','.epcb2'}:
+            if Path(name).suffix.lower() not in {'.epru','.esch2','.epcb2','.efoo2','.edev2'}:
                 continue
             target=None
             with z.open(f) as stream:
@@ -43,7 +43,7 @@ def convert(archive, dest):
                     if target:
                         with target.open('ab') as output:
                             output.write(line)
-    if not counts:
+    if not (counts.keys() & {'SCH_PAGE','PCB'}):
         raise ValueError('No supported V3 documents')
     return counts
 

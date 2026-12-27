@@ -11,9 +11,21 @@ node lceda-pcb-review/scripts/engineering.mjs --board capture/boards/01-main --s
 node lceda-pcb-review/scripts/engineering.mjs --board capture/boards/01-main --sch capture/sch-netlist.json --static static.json --spec spec.json --previous current.json > next.json
 ```
 
-前两条处理未加密 V3 导出，支持 .epru 合并记录与含 DOCHEAD 的 .esch2、.epcb2。限制 5000 条目、解压总量 256 MiB。只在空目录采集。核对 meta.json 的 documents 和 archiveSha256。离线不还原封装焊盘坐标，不代替客户端 DRC。只看到文档数不能推断电气连接完整。
+前两条处理未加密 V3 导出，支持 .epru 合并记录与含 DOCHEAD 的 .esch2、.epcb2。限制 5000 条目、解压总量 256 MiB。只在空目录采集。核对 meta.json 的 documents 和 archiveSha256。离线可还原支持的封装焊盘锚点，不代替客户端 DRC。只看到文档数不能推断电气连接完整。
 
 后两条用于另行采集的同版工程。按实际目录替换 capture 和板名。多板使用各板对应的 SCH 和静态页。除 --board 外参数可选，JSON 用 UTF-8，Windows PowerShell 5.1 请用管道接 Set-Content -Encoding utf8 代替重定向。static.json 示例为 `[{"nets":[{"name":"VCC","pins":[{"ref":"U1","num":"16","name":"VDD"}]}]}]`。按位号、脚号、网络名精确比对。重复、别名和跨页同名须复查，缺失或悬空为 UNVERIFIED。引脚表另核手册、库、SCH 名称和 PCB 焊盘网络。MATCH 只表示给定输入一致，资料来源须人工核实。
+
+## 客户端复核
+
+用 extract-bundle.mjs --session 采集同版工程，替换下面的示例目录。按板选用对应原理图。核对成功也要独立审查客户端报告。具备独立校准时再加 --rules。
+
+```bash
+node lceda-pcb-review/scripts/check-client.mjs --offline fresh/boards/01-PCB-1 --client capture/boards/01-PCB1
+node lceda-pcb-review/scripts/audit-bundle.mjs --bundle capture --out client-report
+node lceda-pcb-review/scripts/audit-smt.mjs --board capture/boards/01-PCB1 --sch capture/sch-netlist.json --offline fresh/boards/01-PCB-1 --bom capture/bom.csv --cpl placement.csv
+```
+
+按板 UUID、器件及焊盘 ID、脚号、网络、层和坐标逐一比对，角度按 360° 取模。按客户端显示精度允许每轴 0.05 mil。底层先翻转封装局部 Y 再旋转。使用 Footprint 或 Device 元数据，无法映射或焊盘偏移超过 0.02 mil 时标未解决。两者都是脚本阈值，不是工厂公差。PLACEMENT_MATCH 不涵盖走线、DRC 和生产批准。canvasCheck 按画布原点分列中心与参考点残差，单位 mm。SMD=No 需对照装配清单，不能直接认定不贴。禁止把测量差写入校准库。
 
 ## spec.json 示例
 

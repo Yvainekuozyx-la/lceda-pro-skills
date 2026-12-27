@@ -9,6 +9,10 @@ description: Use when reviewing JLCEDA Pro / EasyEDA Pro schematics or PCBs (嘉
 
 先读 [中文速查](references/engineering.md) 或 [English guide](references/engineering.en.md)。每次采集用空目录。遇到 .epro2 先用 import-epro2.py。正常运行原有四阶段，再按板用 engineering.mjs 交叉核对独立静态网表、客户端 SCH 和 PCB。保留所有冲突、未验证项、模型输入及来源。引脚与替代件需要确切型号、原厂页和库定义。对有依据的电源和模拟电路计算并报告假设。改版时传 --previous，重新检查全板。禁止用补充报告、自动分组或预览消除主报告阻塞。入库先读 [凭据规则](references/placement.md)。
 
+## 客户端复核 / Client check
+
+已获得同版 V3 文件和桌面采集时，按 [工程速查](references/engineering.md) 运行 check-client.mjs。先核对板 UUID、位号、网络、各焊盘及面别，再用客户端包运行 audit-bundle.mjs。PLACEMENT_MATCH 不包含走线、DRC 或工厂方向核准。audit-smt.mjs 可加 --offline 检查画布原点，保留 SMD=No 与 Mid/Ref 差异，禁止从导出表反推入库。
+
 ## Overview
 
 面向 **嘉立创 EDA 专业版（JLCEDA Pro / EasyEDA Pro）** 原理图与 PCB 的**证据驱动四阶段深度审板 SOP**，覆盖多页原理图与多 PCB 隔离采集、确定性机械预检、核心 IC 原厂 Datasheet 逐脚核对，以及 Layout / SI / PI / Thermal / 嘉立创 DFM 审查。

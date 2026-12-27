@@ -63,7 +63,9 @@ export function review(report,evidence,library=[]) {
   const files=Object.keys(report.hashes??{});
   const i=report.inputs;
   const expected=i?.board ? [i.sch??join(i.board,'sch-netlist.json'),join(i.board,'pcb-netlist.json'),
-    join(i.board,'pcb-geometry.json'),i.bom,i.cpl,i.rules,...(i.library?[i.library]:[])] : [];
+    join(i.board,'pcb-geometry.json'),i.bom,i.cpl,i.rules,
+    ...(i.offline?[join(i.offline,'board-meta.json'),join(i.offline,'pcb-geometry.json'),join(i.board,'board-meta.json')]:[]),
+    ...(i.library?[i.library]:[])] : [];
   const original=expected.length>=6 && expected.every(x=>text(x)&&files.includes(x)) &&
     files.every(f=>matches(f,report.hashes));
   const documents=matches(evidence.image,evidence.hashes)&&matches(receipt?.source,evidence.hashes);

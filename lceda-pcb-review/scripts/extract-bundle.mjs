@@ -894,8 +894,75 @@ function isCopperLayerId(layerId) {
 }
 
 /**
- * Standalone read-only offline .eprj3 extractor (schema: lceda-review-bundle/2).
+ * Split embedded V3 documents before resolving local primitive IDs.
  */
+function documents(raw) {
+  const blocks=[];
+  let current=[];
+  for (const line of raw.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const sep=line.indexOf('||');
+    if (sep>0 && /"type"\s*:\s*"(?:DOCHEAD|DOCTYPE)"/.test(line.slice(0,sep)) && current.length) {
+      blocks.push(parseV3LogDocument(current.join('\n')));
+      current=[];
+    }
+    current.push(line);
+  }
+  if (current.length) blocks.push(parseV3LogDocument(current.join('\n')));
+  return blocks;
+}
+
+function canvasOrigin(records) {
+  const canvas=records.filter(r=>r.head.type==='CANVAS');
+  const p=canvas[0]?.body;
+  if (canvas.length!==1 || ![p.originX,p.originY].every(Number.isFinite)) return null;
+  return {xMil:p.originX,yMil:p.originY,source:'V3 CANVAS'};
+}
+
+export function resolvePads(components, records, footprints, mapping, devices=new Map()) {
+  const pads=[], unresolved=[], viaIds=new Map();
+  for (const c of components) {
+    const links=records.filter(r=>r.head.type==='ATTR' && r.body.parentId===c.id && r.body.key==='Footprint');
+    const deviceLinks=records.filter(r=>r.head.type==='ATTR' && r.body.parentId===c.id && r.body.key==='Device');
+    const device=deviceLinks.length===1 && devices.get(deviceLinks[0].body.value);
+    const meta=device && !device.deletedDoc && !device.parseErrorCount && device.records.filter(r=>r.head.type==='META');
+    const fallback=meta?.length===1 && meta[0].body.attributes?.Footprint;
+    const fp=footprints.get(links.length===1?links[0].body.value:links.length===0 && fallback);
+    const numbers=mapping.get(c.id);
+    const defs=fp?.records?.filter(r=>r.head.type==='PAD')??[];
+    const pending=[];
+    let reason;
+    if (!fp || fp.parseErrorCount || fp.deletedDoc || !defs.length) reason='FOOTPRINT';
+    else if (![1,2].includes(c.layer) || !c.designator || ![c.x,c.y,c.rotation].every(Number.isFinite)) reason='TRANSFORM';
+    else {
+      const angle=c.rotation*Math.PI/180;
+      const cos=Math.cos(angle), sin=Math.sin(angle);
+      for (const {head,body:p} of defs) {
+        const num=String(p.num??'');
+        const match=numbers?.get(num)?.filter(e=>e.padId===String(head.id));
+        if (!num || match?.length!==1 || ![p.centerX,p.centerY].every(Number.isFinite) ||
+            ![1,12].includes(p.layerId) ||
+            [p.padOffsetX??0,p.padOffsetY??0].some(x=>!Number.isFinite(x) || Math.abs(x)>0.02)) {
+          reason='PAD_MAPPING_OR_OFFSET';
+          break;
+        }
+        // Mirror footprint-local Y before applying the board rotation.
+        const localY=c.layer===2?-p.centerY:p.centerY;
+        pending.push({componentId:c.id,designator:c.designator,padId:c.id+head.id,
+          padNumber:num,net:match[0].net,layer:p.layerId===12?12:c.layer,
+          x:c.x+cos*p.centerX-sin*localY,y:c.y+sin*p.centerX+cos*localY});
+      }
+      const vias=new Set(fp.records.filter(r=>r.head.type==='VIA').map(r=>String(r.head.id)));
+      viaIds.set(c.id,vias);
+      if (numbers && [...numbers.values()].flat().filter(e=>!vias.has(e.padId)).length!==pending.length)
+        reason??='PAD_COUNT';
+    }
+    if (reason) unresolved.push({ref:c.designator,reason});
+    else pads.push(...pending);
+  }
+  return {pads,unresolved,viaIds};
+}
+
 export function extractFromEprj3(projectDir, outDir) {
   const absProj = path.resolve(projectDir);
   if (!fs.existsSync(absProj)) {
@@ -1026,8 +1093,20 @@ export function extractFromEprj3(projectDir, outDir) {
 
   const boardsMeta = [];
   let boardIdx = 0;
+  const externalFootprints=files.filter(f=>/\.(?:efoo2|edev2)$/i.test(f)).flatMap(f=>documents(fs.readFileSync(f,'utf8')));
   for (const epcb of epcbFiles) {
-    const parsed = parseV3LogDocument(fs.readFileSync(epcb, 'utf8'));
+    const docs=documents(fs.readFileSync(epcb,'utf8'));
+    const boards=docs.filter(x=>x.docType==='PCB');
+    if (boards.length>1) throw Error('Multiple PCB documents in one board file');
+    const parsed=boards[0]??(docs.length===1 && !docs[0].docType ? docs[0] : null);
+    if (!parsed) throw Error('Missing PCB document');
+    const footprints=new Map(), devices=new Map();
+    for (const doc of [...docs,...externalFootprints]) {
+      if (doc.docType==='DEVICE' && doc.docUuid)
+        devices.set(doc.docUuid,devices.has(doc.docUuid)?null:doc);
+      if (doc.docType==='FOOTPRINT' && doc.docUuid)
+        footprints.set(doc.docUuid,footprints.has(doc.docUuid)?null:doc);
+    }
     if (parsed.deletedDoc) continue;
     boardIdx += 1;
     const baseName = path.basename(epcb, path.extname(epcb));
@@ -1127,6 +1206,8 @@ export function extractFromEprj3(projectDir, outDir) {
       byPadNum.get(decoded.padNumber).push({ padId: decoded.padId, net: decoded.net });
     }
 
+    // V3 also stores footprint vias as PAD_NET entries. They are not package pins.
+    const resolved=resolvePads(components,parsed.records,footprints,padEntriesByComp,devices);
     const pcbPartsMap = new Map();
     const pcbNetsSet = new Map();
     const dupPcbRefdes = [];
@@ -1140,7 +1221,9 @@ export function extractFromEprj3(projectDir, outDir) {
       }
       const byPadNum = (comp.id && padEntriesByComp.get(comp.id)) || new Map();
       const pins = {};
-      for (const [pnum, entries] of byPadNum.entries()) {
+      for (const [pnum, raw] of byPadNum.entries()) {
+        const entries=raw.filter(e=>!resolved.viaIds.get(comp.id)?.has(e.padId));
+        if (!entries.length) continue;
         const distinctLiveNets = [...new Set(entries.map((e) => e.net).filter(Boolean))];
         if (distinctLiveNets.length > 1) {
           pcbPinNetConflicts.push({
@@ -1186,7 +1269,8 @@ export function extractFromEprj3(projectDir, outDir) {
         : { status: pcbNetlist.parts.length > 0 ? 'PARTIAL' : 'NOT_RUN', reason: 'No PAD_NET mappings found in .epcb2' },
       pcbDrc: { status: 'NOT_RUN', reason: 'Offline .eprj3 extraction does not run client PCB DRC engine.' },
       ratlines: { status: 'NOT_RUN', reason: 'Offline .eprj3 extraction does not run client ratline calculation.' },
-      componentPads: { status: 'NOT_RUN', reason: 'Offline .eprj3 extraction does not resolve embedded footprint pad coordinates.' },
+      componentPads: { status: !resolved.pads.length?'NOT_RUN':resolved.unresolved.length || hasParseErrors?'PARTIAL':'COMPLETE',
+        source:'offline-footprint', count:resolved.pads.length, unresolved:resolved.unresolved },
     };
 
     const boardMeta = {
@@ -1209,7 +1293,8 @@ export function extractFromEprj3(projectDir, outDir) {
     writeJson(`${boardRelDir}/rules.json`, { source: 'offline-unavailable', differentialPairs: [], equalLengthGroups: [], netClasses: [] });
     writeJson(`${boardRelDir}/pcb-geometry.json`, {
       components,
-      componentPads: [],
+      componentPads: resolved.pads,
+      canvasOrigin: canvasOrigin(parsed.records),
       pads: [],
       tracks,
       arcs,

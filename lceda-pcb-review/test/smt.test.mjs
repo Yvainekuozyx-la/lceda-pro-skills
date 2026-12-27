@@ -13,12 +13,13 @@ test('JLCEDA tab-separated grouped BOM and UTF-16LE pick and place', t => {
   const save=(file,data)=>writeFileSync(join(dir,file),JSON.stringify(data));
   for (const file of ['sch-netlist.json','pcb-netlist.json'])
     save(file,{parts:refs.map(ref=>({ref,lcsc:'C123'}))});
-  save('pcb-geometry.json',{components:refs.map((designator,i)=>({designator,x:100*i,y:0,layer:1,rotation:-90}))});
+  save('pcb-geometry.json',{canvasOrigin:{xMil:100,yMil:0,source:'V3 CANVAS'},components:refs.map((designator,i)=>({designator,x:100*i,y:0,layer:1,rotation:-90}))});
   save('rules.json',{mmTol:0,degTol:0,calibration:Object.fromEntries(refs.map(r=>[r,{dxMm:0,dyMm:0,zeroDeg:0,sign:1,source:'fixture'}]))});
   writeFileSync(join(dir,'bom.csv'),'Quantity\tDesignator\tSupplier Part\n2\tC2,C3\tC123\n');
   for(const angle of [270,180]){
-    writeFileSync(join(dir,'cpl.csv'),'\uFEFFDesignator\tMid X\tMid Y\tLayer\tRotation\r\n"C2"\t"0mm"\t0mm\tT\t270\r\nC3\t2.54mm\t0mm\tT\t'+angle,'utf16le');
+    writeFileSync(join(dir,'cpl.csv'),'\uFEFFDesignator\tMid X\tMid Y\tRef X\tRef Y\tLayer\tRotation\r\n"C2"\t"0mm"\t0mm\t-2.54mm\t0mm\tT\t270\r\nC3\t2.54mm\t0mm\t0mm\t0mm\tT\t'+angle,'utf16le');
     const result=spawnSync(process.execPath,[fileURLToPath(new URL('../scripts/audit-smt.mjs',import.meta.url)),'--board','.', '--rules','rules.json','--bom','bom.csv','--cpl','cpl.csv'],{cwd:dir,encoding:'utf8'});
+    assert.deepEqual(JSON.parse(result.stdout).details[0].canvasCheck,{midMm:[2.54,0],referenceMm:[0,0]});
     assert.equal(result.status,angle===270?0:1,result.stdout+result.stderr);
     assert.deepEqual(JSON.parse(result.stdout).issues.map(x=>x.code),angle===270?[]:['CHECK_PLACEMENT']);
   }
@@ -65,7 +66,7 @@ test('range BOM, exact library scope and visual review queue', t=>{
   const save=(file,data)=>writeFileSync(join(dir,file),JSON.stringify(data));
   const refs=['R01','R02'];
   for(const name of ['sch','pcb']) save(name+'-netlist.json',{parts:refs.map(ref=>({ref,lcsc:'C123',footprint:'0603'}))});
-  save('pcb-geometry.json',{components:refs.map((designator,i)=>({designator,x:100*i,y:0,rotation:0,layer:1}))});
+  save('pcb-geometry.json',{canvasOrigin:{xMil:100,yMil:0,source:'V3 CANVAS'},components:refs.map((designator,i)=>({designator,x:100*i,y:0,rotation:0,layer:1}))});
   save('rules.json',{profile:'fixture',offsets:Object.fromEntries(refs.map(r=>[r,{dxMm:0,dyMm:0}])),mmTol:0.001,degTol:0});
   const entry={lcsc:'C123',footprint:'0603',side:'T',profile:'fixture',verified:true,source:'test',zeroDeg:90,sign:1};
   writeFileSync(join(dir,'cpl.csv'),'Ref,Mid X,Mid Y,Layer,Rotation\nR01,0,0,T,90\nR02,2.54,0,T,90');
@@ -189,4 +190,18 @@ test('hand placement remains a separate manual task',()=>{
   const result=review(audit,data);
   assert.equal(result.results[1].manualTask,'HAND_ORIENTATION');
   assert.equal(result.additions.length,1);
+});
+
+test('non-SMD row is not silently approved or classified as DNP',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'assembly-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  for (const name of ['sch','pcb'])
+    writeFileSync(join(dir,name+'-netlist.json'),JSON.stringify({parts:[{ref:'U1',lcsc:'C123'}]}));
+  writeFileSync(join(dir,'pcb-geometry.json'),JSON.stringify({components:[{designator:'U1',x:0,y:0,layer:1,rotation:0}]}));
+  writeFileSync(join(dir,'bom.csv'),bom);
+  writeFileSync(join(dir,'cpl.csv'),'Designator,Mid X,Mid Y,Layer,Rotation,SMD\nU1,0,0,T,0,No\n');
+  const result=spawnSync(process.execPath,[fileURLToPath(new URL('../scripts/audit-smt.mjs',import.meta.url)),
+    '--board','.', '--bom','bom.csv','--cpl','cpl.csv'],{cwd:dir,encoding:'utf8'});
+  assert.equal(result.status,1);
+  assert.ok(JSON.parse(result.stdout).issues.some(i=>i.code==='CHECK_ASSEMBLY_METHOD'));
 });
