@@ -1,0 +1,54 @@
+# lceda-pro-skills
+
+[简体中文](README.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
+
+Two skills for JLCEDA Pro / EasyEDA Pro desktop users working with Codex, Antigravity or Claude Code.
+
+- [Online editing](lceda-online-edit/SKILL.md) inspects existing sessions, captures a baseline and protects user windows during edits.
+- [PCB review](lceda-pcb-review/SKILL.md) collects evidence per board, checks core IC pins against manufacturer datasheets, reviews layout and assembly, and reports unresolved risks. Offline project extraction cannot provide live DRC or ratline results.
+
+## Install
+
+Use Node.js 18 or newer. Desktop operations need JLCEDA Pro 4.1.94 or newer, with 4.1.118 or newer for full functionality. Copy both skill folders side by side into your agent’s skills directory, typically `~/.agents/skills/` or `~/.claude/skills/`.
+
+```bash
+git clone https://github.com/Yvainekuozyx-la/lceda-pro-skills.git
+cd lceda-pro-skills
+node lceda-online-edit/scripts/lceda-ctl.mjs doctor
+node lceda-online-edit/scripts/lceda-ctl.mjs sessions
+```
+
+## Review a board
+
+Ask your agent to review the target board read-only and report missing evidence. To collect a bundle manually, run one extraction command from the repository root, then run the mechanical audit.
+
+```bash
+node lceda-pcb-review/scripts/extract-bundle.mjs --session SESSION_ID --out bundle
+# Offline alternative
+node lceda-pcb-review/scripts/extract-bundle.mjs --eprj3 PROJECT_DIR --out bundle
+node lceda-pcb-review/scripts/audit-bundle.mjs --bundle bundle --out audit
+```
+
+## Check assembly files
+
+Use the actual BOM and pick-and-place file (CPL) from the same board revision. The following example assumes a single board. For multiple boards, point `--sch` to the matching schematic netlist or omit it to use the board directory’s own netlist.
+
+```bash
+node lceda-pcb-review/scripts/audit-smt.mjs --board bundle/boards/01-PCB1 --sch bundle/sch-netlist.json --bom BOM.csv --cpl CPL.csv --rules rules.json
+```
+
+Use comma or tab separators and UTF-8 or UTF-16LE with a byte order mark. BOM fields include Designator, Quantity and LCSC Part #. Quote grouped designators such as "R1,R2" in comma-separated files. CPL fields are Designator, Mid X, Mid Y (mm), Layer and Rotation (degrees).
+
+Omit `--rules rules.json` for a first inventory. The [rules example](lceda-pcb-review/references/smt.md) shows how to exclude documented DNP, hand-installed and mechanical items. For each placed reference, supply independent evidence for its XY offsets, rotation sign and zero angle. The expected rotation is `sign × PCB angle + zeroDeg` modulo 360°. Never fit corrections to the file under review.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | FILES_ALIGNED. Review pin 1, polarity and bottom-side orientation in the actual assembly preview before release. |
+| 1 | BLOCKED. Inspect the JSON issues for conflicts or missing evidence. |
+| 2 | BLOCKED. Check file paths, encoding, headers and input structure. |
+
+## Run regression tests
+
+```bash
+node --test lceda-online-edit/test/lceda-ctl.test.mjs lceda-pcb-review/test/review-pipeline.test.mjs lceda-pcb-review/test/smt.test.mjs
+```

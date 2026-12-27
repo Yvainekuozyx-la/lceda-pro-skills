@@ -2,13 +2,15 @@
 
 # lceda-pro-skills
 
+[English](README.en.md) · [更新日志](CHANGELOG.md)
+
 **嘉立创 EDA 专业版（JLCEDA Pro / EasyEDA Pro V4.1+）AI Agent Skills**
 
 *Safe desktop CLI editing & 4-stage schematic/PCB deep review SOP for Antigravity, Codex & Claude Code*
 
 [![JLCEDA Pro](https://img.shields.io/badge/JLCEDA_Pro-%3E%3D_4.1.94_(Full_4.1.118%2B)-2563EB)](#环境要求与安装)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D_18-339933?logo=node.js&logoColor=white)](#环境要求与安装)
-[![Tests](https://img.shields.io/badge/Unit_Tests-19%2F19_Passing-16A34A)](#运行单元测试)
+[![Tests](https://img.shields.io/badge/Unit_Tests-29%2F29_Passing-16A34A)](#运行单元测试)
 [![Agents](https://img.shields.io/badge/Skills-Antigravity_%C2%B7_Codex_%C2%B7_Claude_Code-7C3AED)](#安装与触发示例)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B)](LICENSE)
 
@@ -61,6 +63,18 @@
 - **Datasheet 逐脚矩阵与报告模板（Stage 2–4）**：生成 `datasheet-pin-matrix-skeleton.md`、分级 Markdown/JSON 报告及按板隔离的 `markers/<board-key>.json`（仅附 `projectUuid` / `documentUuid`）。
 
 ---
+
+## SMT 送厂文件核对
+
+准备送厂时，用同一版本的 BOM、CPL 和审查包逐板核对。支持 UTF-8 和带 BOM 的 UTF-16LE，支持逗号或制表符分列。脚本会展开合并位号，检查数量、重复、缺件、LCSC 料号、贴片面、中心坐标及旋转角。
+
+以下为单板示例。在仓库根目录运行，多板时使用目标板自己的原理图网表。首次可省略 `--rules rules.json` 获取待核实清单。
+
+```bash
+node lceda-pcb-review/scripts/audit-smt.mjs --board bundle/boards/01-PCB1 --sch bundle/sch-netlist.json --bom BOM.csv --cpl CPL.csv --rules rules.json
+```
+
+按 [SMT 指南](lceda-pcb-review/references/smt.md) 配置排除项和校准依据。退出码 0 表示文件对齐，1 表示存在差异或待核实项，2 表示输入不可用。即使返回 `FILES_ALIGNED`，仍需在贴片预览中核对 Pin 1、极性和底面方向。仅裸板审查可跳过此项。
 
 ## 环境要求与安装
 
@@ -169,11 +183,14 @@ lceda-pro-skills/
     ├── references/
     │   ├── datasheet-pin-checklist.md
     │   ├── layout-si-pi-dfm-jlc.md
+    │   ├── smt.md
     │   └── report-template.md
     ├── scripts/
     │   ├── extract-bundle.mjs
+    │   ├── audit-smt.mjs
     │   └── audit-bundle.mjs
     └── test/
+        ├── smt.test.mjs
         └── review-pipeline.test.mjs
 ```
 
@@ -182,7 +199,7 @@ lceda-pro-skills/
 ## 运行单元测试
 
 ```bash
-node --test lceda-online-edit/test/lceda-ctl.test.mjs lceda-pcb-review/test/review-pipeline.test.mjs
+node --test lceda-online-edit/test/lceda-ctl.test.mjs lceda-pcb-review/test/review-pipeline.test.mjs lceda-pcb-review/test/smt.test.mjs
 ```
 
 ---
@@ -191,7 +208,7 @@ node --test lceda-online-edit/test/lceda-ctl.test.mjs lceda-pcb-review/test/revi
 
 | 验证维度 | 状态 | 说明 |
 | :--- | :---: | :--- |
-| 单元测试与对抗回归（`node --test`） | **✅ 已实测通过（19/19）** | 覆盖静态护栏绕过、焦点漂移、五态证据防伪、多物理焊盘冲突、V3 `\|\|\|` 与截断行区分、8 层/未知叠层、圆弧 DFM、Type-C CC/Rd、路径穿越阻断与旧 Marker 清理 |
+| 单元测试与对抗回归（`node --test`） | **✅ 已实测通过（29/29）** | 覆盖 SMT 编码、位号、数量、料号、位置与角度、静态护栏绕过、焦点漂移、五态证据防伪、多物理焊盘冲突、V3 `\|\|\|` 与截断行区分、8 层/未知叠层、圆弧 DFM、Type-C CC/Rd、路径穿越阻断与旧 Marker 清理 |
 | 基础真机无头链路（`SmokeBoard`） | **✅ 已实测通过** | `JLCEDA Pro 4.1.128.eafc08c8`（`HALF_OFFLINE`）：`doc` → `doctor` → `sessions` → `inspect` → `snapshot`（`baselineComplete: true` + 双截图）→ `extract-bundle` → `audit-bundle` → `mark`/`unmark` → `close --destroy` |
 | PCB 原子事务与双路径回滚（`FullSmokeBoard`） | **✅ 已实测通过** | 提交 2 线 2 孔 2 焊盘；抛错与 `return false` 双路径回滚后精确保持原状；`0.15/0.25 mm` 过孔分级与 7 坐标画布标定通过 |
 | 多器件带封装焊盘审板（`blink.eprj3`） | **✅ 已实测通过** | 在线 `schNetlist`/`pcbNetlist` 6 脚零差异、`componentPads` 6/6 `COMPLETE`、`schConsistent`/`schDrc`/`pcbDrc`/`ratlines` 全 `COMPLETE`；离线 `.epcb2` 正确解码 `PAD_NET`（`parseErrorCount: 0`） |

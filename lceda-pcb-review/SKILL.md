@@ -1,6 +1,6 @@
 ---
 name: lceda-pcb-review
-description: Use when reviewing JLCEDA Pro / EasyEDA Pro schematics or PCBs (嘉立创EDA专业版), checking circuit connections, component pinouts, PCB layout, SI/PI, thermal design, DFM or SMT readiness, or deciding whether a board is ready for fabrication, including online projects and offline .eprj3 folders.
+description: Use when reviewing JLCEDA Pro / EasyEDA Pro schematics or PCBs (嘉立创EDA专业版), checking circuit connections, pinouts, PCB layout, SI/PI, thermal design, DFM, SMT, BOM/CPL 位号、料号、坐标和贴片方向, or fabrication readiness, including online projects and offline .eprj3 folders.
 ---
 
 # LCEDA Pro Schematic & PCB Deep Review (`lceda-pcb-review`)
@@ -39,6 +39,10 @@ description: Use when reviewing JLCEDA Pro / EasyEDA Pro schematics or PCBs (嘉
    - 严格区分 **`BLOCKER（验证阻塞 / 证据缺失）`** 与 **`P0（已证实电路或制造致命缺陷）`**。
    - 整板审查要求 `schPages`、`schNetlist`、`schDrc` 与每块目标板的 `boardReady`、`pcbNetlist`、`pcbDrc`（仅 `state === "passed" && failedItems === 0 && totalCount === 0` 合格，`checking` / `notChecked` / `incomplete` / 未知状态一律阻塞）、`ratlines`（必须分页完整且数量为 `0`）全部为 `COMPLETE`。任一缺失或失败即锁定 **`BLOCKED`**。
 
+#### Stage 1 独立检查项 · SMT 送厂文件
+
+涉及代贴、BOM/CPL 检查或含贴片的投产评审时，逐板按 [SMT 文件核对](references/smt.md) 运行 `scripts/audit-smt.mjs`。单独查文件只出专项结果。裸板、纯手焊或仅原理图时记为不适用。装配范围未知时明确列为未评估。
+
 ### Stage 2: 核心 IC 的 Datasheet 逐脚核对（Pin-by-Pin）
 
 1. 打开 `datasheet-pin-matrix-skeleton.md`，覆盖全部核心器件（MCU/SoC、DCDC/LDO/PMIC、USB/Type-C/PD 控制器、通信收发器、传感器、运放/ADC/基准、晶振、功率驱动）。
@@ -57,7 +61,11 @@ description: Use when reviewing JLCEDA Pro / EasyEDA Pro schematics or PCBs (嘉
 - **嘉立创 DFM / SMT 三层分级**：区分 **超选定工艺制造能力（P0）**、**超经济/免费工艺需特殊选项或加价（P1）**、**低于内部设计裕量建议（P2）**，并核对阻焊桥、热焊盘、极性丝印、LCSC 料号与结构干涉。
 - 详细工艺与检查清单 → 查阅 [references/layout-si-pi-dfm-jlc.md](references/layout-si-pi-dfm-jlc.md)。
 
+涉及代贴时按 [方向复核](references/smt.md) 核对实际贴片预览，记录每个有方向要求的位号及依据。
+
 ### Stage 4: 分级交付报告与目标核验画布标定
+
+含代贴时将 SMT 文件缺失、冲突、未核实项及未完成方向复核计入 BLOCKER，锁定本次含贴片交付为 BLOCKED。可另列裸板判断。单独的机械审计和文件对齐均不能签发投产 PASS。
 
 1. 严格按 [references/report-template.md](references/report-template.md) 输出报告，区分 `BLOCKER` / `P0` / `P1` / `P2` / `INFO`，每条问题必带 **证据锚点、置信度、机理与量化依据、改法、验证方式**。
 2. 给出唯一明确的整板投板结论三态：

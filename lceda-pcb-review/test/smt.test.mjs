@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync, writeFileSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {spawnSync} from 'node:child_process';
+
+test('JLCEDA tab-separated grouped BOM and UTF-16LE pick and place', t => {
+  const dir=mkdtempSync(join(tmpdir(),'smt-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const refs=['C2','C3'];
+  const save=(file,data)=>writeFileSync(join(dir,file),JSON.stringify(data));
+  for (const file of ['sch-netlist.json','pcb-netlist.json'])
+    save(file,{parts:refs.map(ref=>({ref,lcsc:'C123'}))});
+  save('pcb-geometry.json',{components:refs.map((designator,i)=>({designator,x:100*i,y:0,layer:1,rotation:-90}))});
+  save('rules.json',{mmTol:0,degTol:0,calibration:Object.fromEntries(refs.map(r=>[r,{dxMm:0,dyMm:0,zeroDeg:0,sign:1,source:'fixture'}]))});
+  writeFileSync(join(dir,'bom.csv'),'Quantity\tDesignator\tSupplier Part\n2\tC2,C3\tC123\n');
+  for(const angle of [270,180]){
+    writeFileSync(join(dir,'cpl.csv'),'\uFEFFDesignator\tMid X\tMid Y\tLayer\tRotation\r\n"C2"\t"0mm"\t0mm\tT\t270\r\nC3\t2.54mm\t0mm\tT\t'+angle,'utf16le');
+    const result=spawnSync(process.execPath,[fileURLToPath(new URL('../scripts/audit-smt.mjs',import.meta.url)),'--board','.', '--rules','rules.json','--bom','bom.csv','--cpl','cpl.csv'],{cwd:dir,encoding:'utf8'});
+    assert.equal(result.status,angle===270?0:1,result.stdout+result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout).issues.map(x=>x.code),angle===270?[]:['CHECK_PLACEMENT']);
+  }
+});
+
+const bom = 'Designator,Quantity,LCSC Part #\nU1,1,C123\n';
+const cpl = 'Designator,Mid X,Mid Y,Layer,Rotation\nU1,10,0,Top,90\n';
+const cases = [
+  ['duplicate', bom, cpl+'U1,10,0,Top,90\n', 'DUPLICATE_CPL'],
+  ['missing', bom, cpl.replace('U1','R1'), 'MISSING_EXPORT'],
+  ['part', bom.replace('C123','C124'), cpl, 'LCSC_MISMATCH'],
+  ['side', bom, cpl.replace('Top','Bottom'), 'SIDE_MISMATCH'],
+  ['angle', bom, cpl.replace('90','180'), 'CHECK_PLACEMENT'],
+  ['shift', bom, cpl.replace('10,','11,'), 'CHECK_PLACEMENT'],
+  ['DNP', bom, cpl+'JP1,0,0,Top,0\n', 'EXCLUDED_IN_EXPORT'],
+  ['quantity', bom.replace(',1,',',2,'), cpl, 'BOM_QUANTITY'],
+  ['invalid coordinate', bom, cpl.replace('10,','bad,'), 'INVALID_POSITION_OR_ANGLE'],
+];
+for (const [label,parts,positions,expected] of cases) {
+  test('SMT rejects '+label, t => {
+    const dir=mkdtempSync(join(tmpdir(),'smt-case-'));
+    t.after(()=>rmSync(dir,{recursive:true,force:true}));
+    const save=(file,data)=>writeFileSync(join(dir,file),JSON.stringify(data));
+    for (const file of ['sch-netlist.json','pcb-netlist.json'])
+      save(file,{parts:[{ref:'U1',lcsc:'C123'},{ref:'JP1'}]});
+    save('pcb-geometry.json',{components:[
+      {designator:'U1',x:0,y:0,layer:1,rotation:0},{designator:'JP1'}
+    ]});
+    save('rules.json',{exclude:{JP1:'DNP'},mmTol:0.01,degTol:0.1,
+      calibration:{U1:{dxMm:10,dyMm:0,sign:1,zeroDeg:90,source:'fixture'}}});
+    writeFileSync(join(dir,'bom.csv'),parts);
+    writeFileSync(join(dir,'cpl.csv'),positions);
+    const result=spawnSync(process.execPath,[fileURLToPath(new URL('../scripts/audit-smt.mjs',import.meta.url)),
+      '--board','.', '--rules','rules.json','--bom','bom.csv','--cpl','cpl.csv'],{cwd:dir,encoding:'utf8'});
+    assert.equal(result.status,1,result.stdout+result.stderr);
+    const report=JSON.parse(result.stdout);
+    assert.equal(report.status,'BLOCKED');
+    assert.ok(report.issues.some(i=>i.code===expected && i.ref===(label==='DNP'?'JP1':'U1')),result.stdout);
+  });
+}
