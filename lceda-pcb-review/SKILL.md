@@ -5,11 +5,13 @@ description: 嘉立创专业版审板、V3 焊盘与客户端比对、BOM/CPL �
 
 # LCEDA Pro Schematic & PCB Deep Review (`lceda-pcb-review`)
 
+多页先核对页清单和符号单元。按速查配置 datasheet-pins.py 和 --pdf，冲突须核对型号后缀与封装。只有确认轮廓和走线单位后才设置 fillScale。读取 impedance.json 后用官方工具核对实际叠层，禁用示例结果替代本板求解。
+
 ## Engineering workflow / 工程复核
 
 仅有 JLCEDA .enet 时先用 enet-review.mjs 做原理图初审，标明缺少 PCB、装配及手册证据。完整工程用 design-review.mjs。核对 LED 每条独立串联支路，勿从网络名推定极性或自动合并电源。对 Type-C 等多端口先确认每组真实脚号，再按速查填 pairs.alternates。逐组列出端点、平面差、过孔数和投影假设。勿将几何测量解释为阻抗、时延或工厂放行。
 
-单页工程优先按速查执行 pin-evidence.mjs，给 design-review.mjs 传 --evidence。独立库必须从客户端按来源 UUID 读取。不得把项目内嵌符号或复制的 SCH 网表作为外部证据。逐项报告手册覆盖、接线匹配、明确 NC、冲突和未验证项。多网络标签检查是否为设计意图，NC 核对手册允许状态。
+同一原理图优先按速查执行 pin-evidence.mjs，给 design-review.mjs 传 --evidence。独立库必须从客户端按来源 UUID 读取。不得把项目内嵌符号或复制的 SCH 网表作为外部证据。逐项报告手册覆盖、接线匹配、明确 NC、冲突和未验证项。多网络标签检查是否为设计意图，NC 核对手册允许状态。
 
 先读 [中文速查](references/engineering.md) 或 [English guide](references/engineering.en.md)。每次采集用空目录。遇到 .epro2 先用 import-epro2.py。正常运行原有四阶段，再按板用 engineering.mjs 交叉核对独立静态网表、客户端 SCH 和 PCB。保留所有冲突、未验证项、模型输入及来源。引脚与替代件需要确切型号、原厂页和库定义。对有依据的电源和模拟电路计算并报告假设。改版时传 --previous，重新检查全板。禁止用补充报告、自动分组或预览消除主报告阻塞。入库先读 [凭据规则](references/placement.md)。
 

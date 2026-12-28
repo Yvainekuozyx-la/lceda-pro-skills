@@ -31,7 +31,32 @@ node lceda-pcb-review/scripts/enet-review.mjs board.enet new-report.json
 - [easyeda/easyeda-schematic-review-skill · Apache-2.0](https://github.com/easyeda/easyeda-schematic-review-skill/blob/main/scripts/lint.mjs) — pin-name boundaries and review evidence
 - [Jean-Valjean-dev/lceda-review · MIT](https://github.com/Jean-Valjean-dev/lceda-review) — rail names, LED topology and public sample-board.enet
 
-## 单页工程优先流程
+## 手册和物理证据
+
+按下方流程采集后运行。--pdf 和 --solver 可分别省略。使用有文本层的 PDF，路径相对 jobs.json。各行依次为页码（从 1 起）、上下边界、脚号列左右边界、名称列左右边界。单位为 PDF 点，按词左上角取样。须核对型号后缀、列位置、表头、缺行和脚注。图片、跨行和版本歧义需人工核查。spec.devices 保留型号与来源。
+
+```bash
+python -m pip install pymupdf
+python lceda-pcb-review/scripts/datasheet-pins.py jobs.json pdf.json
+node lceda-pcb-review/scripts/design-review.mjs --board capture/boards/01-main --sch capture/sch-netlist.json --spec spec.json --evidence pins.json --pdf pdf.json --solver solver.json --out fresh
+```
+
+`jobs.json`
+
+```json
+{"U1":{"pdf":"vendor.pdf","mpn":"EXACT-MODEL","tables":[[3,100,300,50,90,100,150]]}}
+```
+
+每页坐标隔离，以同名显式网络跨页关联。多单元要求器件和符号相同、单元不同且脚号不重叠。AUTO_NAME_REVIEW 仅表示端点相同而自动编号有变化。
+
+spec.fillScale 是轮廓坐标转 mil 的倍率，仅允许 1 或 10。请按已知板框及孔位核实，不确定则省略。两层默认对侧，多层在 signals 条目中用 referenceLayers 映射信号层 ID 到相邻参考层 ID。按不超过 2 mil 步距采样直线，圆弧折线化，只含实心填充及孔洞。未覆盖不证明回流中断，须另查地走线、过孔、孤岛及重铺状态。
+
+impedance.json 含工程叠层和最长平行段。按官方网页确认板厂叠层和阻焊参数。--solver 接受下方示例结构的 forward.request / response，检查 UUID、参数标识、模型和结果有效位。示例标识不同应拒绝。即使几何部分吻合也不证明实际阻抗。不可公开上传私有输入。
+
+[JLCPCB calculator](https://jlcpcb.com/pcb-impedance-calculator/) · [solver example](https://github.com/c123178/easyeda-pro-production-skills/blob/main/skills/easyeda-api/references/jlc-7628-50ohm-evidence.json) · [EasyEDA units](https://github.com/easyeda/easyeda-eprj3-skill) · [copper workflow](https://github.com/easyeda/easyeda-enhanced-pcb-skill/blob/main/references/power-partition.md)
+
+
+## 同一原理图优先流程
 
 先按下节完成导入、客户端采集与 audit-bundle。保持同一工程副本会话打开，替换目录和会话 ID。使用 Node 20+、可执行的 python 3 和同级 lceda-online-edit。客户端须有下载库权限。两步使用同一份 SCH，若在板目录，请同时指定 --sch。
 
@@ -42,7 +67,7 @@ node lceda-pcb-review/scripts/design-review.mjs --board capture/boards/01-main -
 
 不传 --session 只做几何复算。--evidence 与 --static 二选一。pins.json 含工程摘要、库 UUID、库文件摘要和静态网络，请本地保存。报告校验采集摘要，不能证明文件未被人为篡改。库是当前版本，需与工程版本对照。外部库失败不回填。手册型号、页码和脚名仍需提供。
 
-仅支持单页单单元、无镜像、直角旋转。多页、独立标签等不支持的输入请走下节手工比对。匿名网络只在完整端点集一致且至少两脚时关联客户端自动名。多标签保留复核。EXPLICIT_NC 要求静态明确标记、SCH 同意、无接线且 PCB 与焊盘为空，逐脚核实手册是否允许。MATCH 不证明功能正确。
+支持同一原理图多页、镜像和直角旋转。独立标签、层次端口和歧义单元请手工比对。匿名网络只在完整端点集一致且至少两脚时关联客户端自动名。多标签保留复核。EXPLICIT_NC 要求静态明确标记、SCH 同意、无接线且 PCB 与焊盘为空，逐脚核实手册是否允许。MATCH 不证明功能正确。
 
 ## 导入和比对
 

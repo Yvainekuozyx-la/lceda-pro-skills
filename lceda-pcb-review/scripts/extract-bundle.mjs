@@ -778,14 +778,19 @@ try {
       const poursRes = await __safe(() => eda.pcb_PrimitivePour.getAll());
       if (poursRes.ok && Array.isArray(poursRes.data)) {
         for (const p of poursRes.data) {
-          const hasRegion = p.getCopperRegion ? Boolean(await __safe(() => p.getCopperRegion()).then((r) => r.ok && r.data)) : null;
+          const region = p.getCopperRegion ? await __safe(() => p.getCopperRegion()) : null;
+          const hasRegion = region?.ok ? Boolean(region.data) : null;
+          const fills = hasRegion ? await __safe(async () => (await region.data.getState_PourFills()).map(f=>({
+            path: f.path.getSourceStrictComplex ? f.path.getSourceStrictComplex() : f.path.complexPolygon,
+            width: f.lineWidth, solid: f.fill
+          }))) : null;
           pours.push({
             id: p.getState_PrimitiveId ? p.getState_PrimitiveId() : null,
             net: p.getState_Net ? String(p.getState_Net()) : '',
             layer: p.getState_Layer ? p.getState_Layer() : null,
             name: p.getState_PourName ? p.getState_PourName() : '',
             fillMethod: p.getState_PourFillMethod ? p.getState_PourFillMethod() : null,
-            hasCopperRegion: hasRegion,
+            hasCopperRegion: hasRegion, fills: fills?.ok ? fills.data : null,
           });
         }
       }

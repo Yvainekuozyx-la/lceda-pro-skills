@@ -62,6 +62,11 @@ export function analyze({pcb,geometry,sch={parts:[]},sheets=[],spec={},previous,
         row.static.labels=net.labels;
         if(symbols.get(p.ref)?.pins[p.num]?.noConnected)row.conflict=true;
         row.static.byEndpoints=anonymous&&exact;
+        const alias=row.pcb?.net;
+        if(anonymous&&exact&&alias!==name&&/^\$\d+N\d+$/.test(alias)){
+          const same=[...pins.values()].filter(q=>q.pcb?.net===alias);
+          row.renumbered=same.length===keys.length&&same.every(q=>expected.has(q.key)&&!q.conflict);
+        }
       }
     }
     for(const p of evidence.unconnected){
@@ -75,7 +80,7 @@ export function analyze({pcb,geometry,sch={parts:[]},sheets=[],spec={},previous,
     for (const p of net.pins) add(p.ref,p.num,'static',net.name,p.name);
   for (const row of pins.values()) {
     const values=[row.pcb,row.sch,row.static].map(x=>x?.net).filter(text);
-    row.status=row.conflict || new Set(values).size>1 ? 'CONFLICT' :
+    row.status=row.conflict?'CONFLICT':row.renumbered?'AUTO_NAME_REVIEW':new Set(values).size>1 ? 'CONFLICT' :
       row.nc ? 'EXPLICIT_NC' : values.length===3 ? 'MATCH' : 'UNVERIFIED';
   }
   const pinChecks=[];

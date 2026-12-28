@@ -32,19 +32,19 @@ function pins(doc){
   });
 }
 export function tip(c,p){
-  if(c.isMirror||!['up','down',undefined].includes(c.yAxisDirection)||![c.x,c.y,p.x,p.y].every(Number.isFinite))throw Error('Unsupported mirror or coordinate');
+  if(!['up','down',undefined].includes(c.yAxisDirection)||![c.x,c.y,p.x,p.y].every(Number.isFinite))throw Error('Unsupported mirror or coordinate');
   const xy={0:[p.x,p.y],90:[p.y,-p.x],180:[-p.x,-p.y],270:[-p.y,p.x]}[c.yAxisDirection==='up'?(360-(c.rotation??0))%360:c.rotation??0];
   if(!xy)throw Error('Unsupported rotation');
-  return [c.x+xy[0],c.y+xy[1]];
+  return [c.x+(c.isMirror?-xy[0]:xy[0]),c.y+xy[1]];
 }
 
 // Join segment endpoints and T junctions, never infer a node at a bare crossing.
 export function topology(lines,points){
   const parent=new Map(),coords=new Map();
-  const key=(x,y)=>{
+  const key=(x,y,page)=>{
     if(![x,y].every(Number.isFinite))throw Error('Invalid point');
-    const pair=[x,y].map(v=>Math.round(v*1e5)),k=pair.join(',');
-    coords.set(k,pair);
+    const pair=[x,y].map(v=>Math.round(v*1e5)),k=JSON.stringify([page,...pair]);
+    coords.set(k,[...pair,page]);
     return k;
   };
   function root(k){
@@ -55,12 +55,12 @@ export function topology(lines,points){
     a=root(a);b=root(b);
     if(a!==b)parent.set(b,a);
   }
-  const nodes=points.map(p=>({...p,k:key(p.x,p.y)}));
-  const edges=lines.map(l=>[key(l.startX,l.startY),key(l.endX,l.endY)]);
+  const nodes=points.map(p=>({...p,k:key(p.x,p.y,p.page)}));
+  const edges=lines.map(l=>[key(l.startX,l.startY,l.page),key(l.endX,l.endY,l.page)]);
   for(const [a,b] of edges){
-    const [x,y]=coords.get(a),[u,v]=coords.get(b);
-    for(const [k,[i,j]] of coords)
-      if(i>=Math.min(x,u)&&i<=Math.max(x,u)&&j>=Math.min(y,v)&&j<=Math.max(y,v)&&
+    const [x,y,page]=coords.get(a),[u,v]=coords.get(b);
+    for(const [k,[i,j,sheet]] of coords)
+      if(page===sheet&&i>=Math.min(x,u)&&i<=Math.max(x,u)&&j>=Math.min(y,v)&&j<=Math.max(y,v)&&
          (i-x)*(v-y)===(j-y)*(u-x))join(a,k);
   }
   for(const {k,label} of nodes)if(label)join(k,'label:'+label);
@@ -81,7 +81,7 @@ export function topology(lines,points){
   return {nets,unconnected};
 }
 
-export function extract(raw,schematic){
+function pageData(raw,schematic){
   const docs=documents(raw),byId=new Map();
   for(const doc of docs){
     if(byId.has(doc.docUuid))throw Error('Duplicate document '+doc.docUuid);
@@ -108,19 +108,50 @@ export function extract(raw,schematic){
       else if(records(doc,'PIN').length)throw Error('Unsupported port '+m.title);
       continue;
     }
-    if(devices[ref])throw Error('Duplicate ref '+ref);
+
     const device=byId.get(get(id,'Device'));
     const attr=device?.docType==='DEVICE'?meta(device).attributes:null;
-    const list=pins(doc);
-    if(!list.length||records(doc,'PART').length!==1||list.some(p=>p.partId!==records(doc,'PART')[0].head.id))throw Error('Unsupported symbol unit '+ref);
-    devices[ref]={symbol,source:m.source,mpn:attr?.Symbol===symbol?attr['Manufacturer Part']:null,
-      local:Object.fromEntries(list.map(p=>[p.num,p.name]))};
+    const units=records(doc,'PART').map(r=>r.head.id);
+    const unit=units.length===1?units[0]:c.partId;
+    const all=pins(doc);
+    const list=all.filter(p=>p.partId===unit);
+    if(!list.length||!units.includes(unit)||all.some(p=>!units.includes(p.partId)))throw Error('Unknown symbol unit '+ref);
+    mergeUnit(devices,ref,{symbol,device:get(id,'Device'),source:m.source,mpn:attr?.Symbol===symbol?attr['Manufacturer Part']:null,
+      units:[unit],definition:hash(JSON.stringify(all.map(p=>[p.partId,p.num,p.name,p.x,p.y]))),
+      local:Object.fromEntries(list.map(p=>[p.num,p.name]))});
     for(const p of list){
       const [x,y]=tip(c,p);
       points.push({x,y,pin:{ref,num:p.num,name:p.name,nc:get(id+'-'+p.id,'NO_CONNECT')==='yes'}});
     }
   }
-  return {schema:'pin-evidence/1',schematic,page:page.docUuid,sha256:hash(raw),devices,...topology(lines,points)};
+  return {page:page.docUuid,devices,lines,points};
+}
+
+export function mergeUnit(devices,ref,d){
+  const old=devices[ref];
+  if(!old){devices[ref]=d;return}
+  if(!d.device||['symbol','source','mpn','device','definition'].some(k=>old[k]!==d[k])||
+     d.units.some(k=>old.units.includes(k))||Object.keys(d.local).some(k=>Object.hasOwn(old.local,k)))
+    throw Error('Duplicate or inconsistent unit '+ref);
+  old.units.push(...d.units);
+  old.local={...old.local,...d.local};
+}
+
+export function extract(raw,schematic){
+  const raws=Array.isArray(raw)?raw:[raw];
+  const devices=Object.create(null),pages=[],lines=[],points=[];
+  for(const input of raws){
+    const data=pageData(input,schematic);
+    const {page}=data;
+    if(!page||pages.includes(page))throw Error('Duplicate or missing page');
+    pages.push(page);
+    for(const [ref,d] of Object.entries(data.devices))mergeUnit(devices,ref,d);
+    for(const l of data.lines)lines.push({...l,page});
+    for(const p of data.points)points.push({...p,page});
+  }
+  if(!pages.length)throw Error('Missing schematic');
+  return {schema:'pin-evidence/1',schematic,page:pages[0],pages,sha256:hash(JSON.stringify(raws.map(hash))),
+    devices,...topology(lines,points)};
 }
 
 const unzip=String.raw`import sys,zipfile,io,json
@@ -168,9 +199,17 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const {values:v}=parseArgs({options:Object.fromEntries(['dir','board','sch','session','cli','out'].map(k=>[k,{type:'string'}]))});
   const base=path.join(v.dir,'sch');
   const files=fs.readdirSync(base,{recursive:true}).filter(f=>/\.esch2$/i.test(f));
-  if(files.length!==1)throw Error('Requires a single schematic page');
+  files.sort();
   const b=JSON.parse(fs.readFileSync(path.join(v.board,'board-meta.json'),'utf8'));
-  const e=extract(fs.readFileSync(path.join(base,files[0]),'utf8'),b.schematicUuid);
+  const inputs=files.map(f=>fs.readFileSync(path.join(base,f),'utf8')).filter(raw=>
+    documents(raw).some(d=>d.docType==='SCH_PAGE'&&meta(d).schematic===b.schematicUuid));
+  const e=extract(inputs,b.schematicUuid);
+  const manifests=fs.readdirSync(v.dir).filter(f=>/\.eprj3$/i.test(f));
+  if(manifests.length===1){
+    const profile=JSON.parse(fs.readFileSync(path.join(v.dir,manifests[0]),'utf8').replace(/^\uFEFF/,'')).profile;
+    const ids=Object.values(profile?.sheets??{}).filter(p=>p.schematic_uuid===b.schematicUuid).map(p=>p.uuid);
+    if(ids.length&&(ids.length!==e.pages.length||ids.some(id=>!e.pages.includes(id))))throw Error('Incomplete page set');
+  }
   const folder=path.join(v.dir,'pcb');
   const boards=fs.readdirSync(folder,{recursive:true}).filter(f=>/\.epcb2$/i.test(f))
     .flatMap(f=>documents(fs.readFileSync(path.join(folder,f),'utf8')))

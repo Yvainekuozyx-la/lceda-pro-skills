@@ -1,5 +1,10 @@
 # 更新日志 / Changelog
 
+## 多页与实物参数 / Multi-page and physical evidence
+
+- 新增跨页和多单元核查、镜像变换、自动网名复核、手册冲突提示、铺铜投影和阻抗参数导出。旧版采集缺少实际填充时请重新采集。
+- Added PDF row evidence, solid-fill sampling, solver input export and identifier checks. No live solver guarantee. Eight additional regressions, 87 Node and 4 Python tests.
+
 ## 离线网表与差分分支 / Offline netlists and differential branches
 
 - 新增 JLCEDA .enet 初审。修复字符串 no、false 和带空格装配字段的读取。空网与非空网的同脚冲突保留。增加禁接脚、相似电源名与 LED 串联支路复核。

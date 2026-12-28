@@ -1,3 +1,4 @@
+import {physical} from './physical.mjs';
 import {branchPath,closestTracks,inspectConnections} from './board-checks.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -69,7 +70,21 @@ export function review(input){
   const {pcb,geometry:g,spec:s={},uuid,previous,mechanical}=input;
   if(!Array.isArray(g.tracks)||!Array.isArray(g.vias)||!Array.isArray(g.componentPads))throw Error('Missing geometry');
   if(!text(uuid)|| previous&&(previous.uuid!==uuid||previous.schema!=='design/1'))throw Error('Missing board ID or wrong baseline');
-  const base=analyze({...input,previous:previous?.base});
+  const checked=structuredClone(s);
+  const conflicts=[];
+  for(const [ref,doc] of Object.entries(input.pdf??{})){
+    const d=checked.devices?.[ref];
+    if(!d||d.mpn!==doc.mpn||!doc.mpn||!d.source||!/^[a-f0-9]{64}$/.test(doc.sha256))throw Error('PDF identity mismatch '+ref);
+    for(const [num,p] of Object.entries(doc.pins)){
+      if(!text(p.name)||!Number.isInteger(p.page)||p.page<1)throw Error('Invalid PDF pin');
+      const old=d.datasheet?.[num];
+      if(old&&old!==p.name)conflicts.push([ref,num,old,p]);
+      (d.datasheet??={})[num]=p.name;
+    }
+  }
+  const base=analyze({...input,spec:checked,previous:previous?.base});
+  base.pdf=input.pdf;
+  for(const [ref,num] of conflicts)base.pinChecks.find(x=>x.ref===ref&&x.num===num).status='REVIEW';
   const parts=new Map(pcb.parts.map(p=>[p.ref,p]));
   const pins=new Map(g.componentPads.map(p=>[p.designator+'.'+p.padNumber,p]));
   const comps=new Map(g.components.map(c=>[c.designator,c]));
@@ -82,6 +97,9 @@ export function review(input){
   function add(group,id,status,detail,source='',at=comps.get(id)){
     rows.push({group,id,status,detail,source,x:point(at)?at.x:null,y:point(at)?at.y:null});
   }
+  const measurements=physical(g,s,input.stack,input.solver,add);
+  for(const [ref,num,old,p] of conflicts)add('手册差异',ref+'.'+num,'REVIEW',
+    old+' → '+p.name+'，PDF 第 '+p.page+' 页',checked.devices[ref].source,pins.get(ref+'.'+num));
   inspectConnections(input.sch,pcb,add,g);
   if(mechanical){
     if(!input.runId||mechanical.runId!==input.runId)throw Error("Mechanical report capture mismatch");
@@ -281,18 +299,18 @@ export function review(input){
   const priority=['P0','BLOCKER','CONFLICT','P1','OVERLOAD','OVERHEAT','OUT_OF_RANGE','REVIEW','P2'];
   const order=r=>r.group==='网表'&&r.status==='UNVERIFIED'?100:priority.includes(r.status)?priority.indexOf(r.status):20;
   rows.sort((a,b)=>order(a)-order(b));
-  return {schema:'design/1',uuid,runId:input.runId,status:'MANUAL_REVIEW',counts,rows,base,geometry:g};
+  return {schema:'design/1',uuid,runId:input.runId,status:'MANUAL_REVIEW',counts,rows,base,measurements,geometry:g};
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- const {values:v}=parseArgs({options:Object.fromEntries(['board','sch','spec','static','evidence','previous','mechanical','out'].map(k=>[k,{type:'string'}]))});
+ const {values:v}=parseArgs({options:Object.fromEntries(['board','sch','spec','static','pdf','solver','evidence','previous','mechanical','out'].map(k=>[k,{type:'string'}]))});
  const read=f=>f?JSON.parse(fs.readFileSync(f,'utf8').replace(/^\uFEFF/,'')):undefined;
  const file=n=>read(path.join(v.board,n+'.json'));
  const runId=v.mechanical?read(path.resolve(v.board,'../../meta.json')).runId:undefined;
- const report=review({runId,pcb:file('pcb-netlist'),geometry:file('pcb-geometry'),uuid:file('board-meta').uuid,
+ const report=review({pdf:read(v.pdf),solver:read(v.solver),stack:fs.existsSync(path.join(v.board,"stackup.json"))?file("stackup"):undefined,runId,pcb:file('pcb-netlist'),geometry:file('pcb-geometry'),uuid:file('board-meta').uuid,
    sch:read(v.sch),sheets:read(v.static),evidence:read(v.evidence),spec:read(v.spec),previous:read(v.previous),mechanical:read(v.mechanical)});
  fs.mkdirSync(v.out,{recursive:true});
- for(const [name,data] of [['review.json',JSON.stringify(report,null,2)],['index.html',render(report)]])
+ for(const [name,data] of [['impedance.json',JSON.stringify(report.measurements,null,2)],['review.json',JSON.stringify(report,null,2)],['index.html',render(report)]])
    fs.writeFileSync(path.join(v.out,name),data,{flag:'wx'});
  console.log(report.status,report.counts);
 }

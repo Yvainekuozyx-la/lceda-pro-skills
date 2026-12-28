@@ -144,7 +144,7 @@ test('client Y direction controls quarter turns, unsupported transforms stop',()
   const c={x:10,y:10,rotation:90},p={x:5,y:0};
   assert.deepEqual(tip(c,p),[10,5]);
   assert.deepEqual(tip({...c,yAxisDirection:'up'},p),[10,15]);
-  assert.throws(()=>tip({...c,isMirror:true},p));
+  assert.deepEqual(tip({...c,rotation:0,isMirror:true},p),[5,10]);
   assert.throws(()=>tip({...c,rotation:45},p));
 });
 test('bare crossing is separate, T junction joins and exposes two labels',()=>{
@@ -227,4 +227,56 @@ test('anonymous equivalence requires all endpoints and client-generated name',()
   assert.equal(analyze(x).pinChecks[1].status,'MATCH');
   n.pins.pop();
   assert.equal(analyze(x).pinChecks[1].status,'REVIEW');
+});
+import {mergeUnit} from '../scripts/pin-evidence.mjs';
+import {coverage,ring,replay,parallel,compareSolver} from '../scripts/physical.mjs';
+
+test('separate pages do not join coincident coordinates',()=>{
+ const pts=[1,2].map(page=>({page,x:1,y:1,pin:{num:page}}));
+ assert.equal(topology([],pts).unconnected.length,2);
+ assert.equal(topology([],pts.map(p=>({...p,label:'BUS'}))).nets[0].pins.length,2);
+});
+test('different units require identical device and disjoint pins',()=>{
+ const d={},unit=(k,num)=>({device:'d',symbol:'s',units:[k],local:{[num]:'X'}});
+ mergeUnit(d,'U1',unit('a',1));mergeUnit(d,'U1',unit('b',2));
+ assert.equal(Object.keys(d.U1.local).length,2);
+ assert.throws(()=>mergeUnit(d,'U1',unit('a',3)));
+ assert.throws(()=>mergeUnit(d,'U1',unit('c',2)));
+ assert.throws(()=>mergeUnit(d,'U1',{...unit('c',3),device:'z'}));
+});
+test('mirroring acts after rotation',()=>{
+ assert.deepEqual(tip({x:0,y:0,isMirror:true,rotation:90},{x:3,y:5}),[-5,-3]);
+});
+test('filled contours respect voids and explicit scale',()=>{
+ const box=(a,b)=>[a,0,'L',b,0,b,2,a,2,a,0];
+ const p={fillMethod:'solid',fills:[{solid:true,path:[box(0,10),box(3,7)]}]};
+ const t=[{x1:0,x2:100,y1:10,y2:10}];
+ assert.equal(coverage([p],t,10).gapMm,1.016);
+ assert.equal(coverage([],t),null);
+});
+test('arcs close, invalid paths rejected',()=>{
+ assert.ok(ring([0,0,'ARC',180,10,0,'ARC',180,0,0]).length>8);
+ assert.throws(()=>ring([0,0,'L',1,2]));
+ assert.throws(()=>ring([0,0,'B',1,2]));
+});
+test('solver replay checks identifiers and result validity',()=>{
+ const q={uuid:'u',paramMd5:'p',impedance_calc_mark:'Diff',impedance_calc_arg:{W1:10,H1:6,Er1:4,T1:1}};
+ const r={...q,impedance_calc_status:0,impedance_calc_result:{dResultValid:1,dImpedance:90}};
+ const read=()=>replay({source:'https://tools.jlc.com/jlcTools/index.html#/impedanceCalculateNew',forward:{request:q,response:r}});
+ assert.equal(read().ohm,90);
+ r.paramMd5='z';assert.equal(read(),null);
+ r.paramMd5='p';r.impedance_calc_result.dResultValid=0;assert.equal(read(),null);
+});
+test('parallel span uses only overlap and matched layer',()=>{
+ const a={net:'A',width:10,layer:1,x1:0,x2:100,y1:0,y2:0};
+ const b={...a,net:'B',x1:120,x2:20,y1:20,y2:20};
+ const read=()=>parallel([a,b],{a:'A',b:'B'},1);
+ assert.equal(read().gapMil,10);assert.equal(read().overlapMil,80);
+ b.layer=2;assert.equal(read(),null);
+});
+test('solver geometry cannot grant approval',()=>{
+ const job={copperMil:1,between:[{thickness:4,permittivity:4}],parallel:{widthMil:[5,5],gapMil:6}};
+ const result={model:'Diff',args:{W1:5,S1:6,T1:1,H1:4,Er1:4}};
+ assert.equal(compareSolver(job,result),'PARTIAL_GEOMETRY_ONLY');
+ result.args.H1=5;assert.equal(compareSolver(job,result),'MODEL_OR_GEOMETRY_MISMATCH');
 });
