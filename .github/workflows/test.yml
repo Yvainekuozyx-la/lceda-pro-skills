@@ -1,0 +1,46 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: ${{ matrix.os }} (Node ${{ matrix.node }} / Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['20']
+        python: ['3.12']
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Run Node.js test suite
+        run: npm run test:node
+
+      - name: Run Python test suite
+        run: npm run test:py
+
+      - name: Smoke-test synthetic demo pipeline
+        shell: bash
+        run: |
+          node lceda-pcb-review/scripts/review.mjs demo --out demo-ci-check
+          test -f demo-ci-check/result/summary.json
+          test -f demo-ci-check/result/audit/mechanical-audit.json
+          test -f demo-ci-check/result/report/01-DemoBoard/index.html
+          test -f demo-ci-check/result/report/01-DemoBoard/review.json
+          test -f demo-ci-check/result/report/01-DemoBoard/impedance.json

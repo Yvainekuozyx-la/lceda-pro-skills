@@ -8,3 +8,8 @@ snapshot/
 tmp/
 .env
 .env.*
+__pycache__/
+*.pyc
+demo-output/
+review-output/
+demo-ci-check/

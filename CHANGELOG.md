@@ -1,5 +1,20 @@
 # 更新日志 / Changelog
 
+## v2.0.0 — 2026-12-28 · 统一入口、交互演示、CI 与文档重构
+
+### 中文
+- **统一编排总入口**：新增 `lceda-pcb-review/scripts/review.mjs`（支持 `run`、`init-spec`、`init-smt-rules`、`demo`），一条命令串联采集/导入、机械审计、SMT 核对与本地交互式 HTML 报告，并保留全部阻断门控。
+- **零安装 10 秒体验**：新增 `npm run demo` 合成脱敏 `DemoPowerMcu` 板卡演示，附真实渲染预览图 `docs/images/demo-report.png`。
+- **工程基建与跨端同步**：新增根目录 `package.json`（`npm test` / `npm run demo` / `npm run sync`）、跨平台同步脚本 `scripts/sync-skills.mjs` 及 `.github/workflows/test.yml`（Windows + Ubuntu 自动跑 Node + Python 回归与 Demo 冒烟）。
+- **文档收口**：重构瘦身 `lceda-pcb-review/SKILL.md`（消除叠补丁并补齐完整 15 脚本矩阵），全面整合中英文 `README.md` / `README.en.md` 与 `v2.0.0` 验证状态矩阵。
+- **回归测试**：新增 `review-cli.test.mjs`（6 项），总计 **97/97 PASS**（93 Node.js + 4 Python）。
+
+### English
+- Added unified orchestrator `lceda-pcb-review/scripts/review.mjs` (`run`, `init-spec`, `init-smt-rules`, `demo`) with scaffold generators and a 100% synthetic `DemoPowerMcu` interactive HTML report.
+- Added `package.json`, `scripts/sync-skills.mjs`, `.github/workflows/test.yml` (Windows + Ubuntu CI), and `docs/images/demo-report.png`.
+- Streamlined `lceda-pcb-review/SKILL.md` and consolidated bilingual `README.md` / `README.en.md`.
+- Added 6 CLI tests in `review-cli.test.mjs` (**97/97 passing**: 93 Node.js + 4 Python).
+
 ## 多页与实物参数 / Multi-page and physical evidence
 
 - 新增跨页和多单元核查、镜像变换、自动网名复核、手册冲突提示、铺铜投影和阻抗参数导出。旧版采集缺少实际填充时请重新采集。

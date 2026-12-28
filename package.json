@@ -1,0 +1,17 @@
+{
+  "name": "lceda-pro-skills",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Production AI Agent Skills for JLCEDA Pro / EasyEDA Pro V4.1+ (lceda-online-edit & lceda-pcb-review)",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test:node": "node --test lceda-online-edit/test/lceda-ctl.test.mjs lceda-pcb-review/test/review-pipeline.test.mjs lceda-pcb-review/test/smt.test.mjs lceda-pcb-review/test/engineering.test.mjs lceda-pcb-review/test/design-review.test.mjs lceda-pcb-review/test/review-cli.test.mjs",
+    "test:py": "python -m unittest discover -s lceda-pcb-review/test -p \"*_test.py\"",
+    "test": "node -e \"const {spawnSync}=require('node:child_process'); const r1=spawnSync(process.execPath,['--test','lceda-online-edit/test/lceda-ctl.test.mjs','lceda-pcb-review/test/review-pipeline.test.mjs','lceda-pcb-review/test/smt.test.mjs','lceda-pcb-review/test/engineering.test.mjs','lceda-pcb-review/test/design-review.test.mjs','lceda-pcb-review/test/review-cli.test.mjs'],{stdio:'inherit'}); if(r1.status!==0) process.exit(r1.status||1); const r2=spawnSync(process.platform==='win32'?'python':'python3',['-m','unittest','discover','-s','lceda-pcb-review/test','-p','*_test.py'],{stdio:'inherit'}); process.exit(r2.status||0);\"",
+    "demo": "node lceda-pcb-review/scripts/review.mjs demo --out demo-output",
+    "sync": "node scripts/sync-skills.mjs"
+  }
+}

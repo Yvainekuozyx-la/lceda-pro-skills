@@ -1,105 +1,111 @@
+<div align="center">
+
 # lceda-pro-skills
 
-[简体中文](README.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
+[简体中文](README.md) · [Engineering Guide](lceda-pcb-review/references/engineering.en.md) · [Changelog](CHANGELOG.md)
 
-Two skills for JLCEDA Pro / EasyEDA Pro desktop users working with Codex, Antigravity or Claude Code.
+**Production AI Agent Skills for JLCEDA Pro / EasyEDA Pro (V4.1+)**
 
-- [Online editing](lceda-online-edit/SKILL.md) inspects existing sessions, captures a baseline and protects user windows during edits.
-- [PCB review](lceda-pcb-review/SKILL.md) collects evidence per board, checks core IC pins against manufacturer datasheets, reviews layout and assembly, and reports unresolved risks. Offline project extraction cannot provide live DRC or ratline results.
+*Unified 4-stage schematic/PCB/SMT/PDF review CLI, interactive HTML reports & safe transactional desktop editing for Antigravity, Codex & Claude Code*
 
-## Multi-page review and physical checks
+[![CI](https://github.com/Yvainekuozyx-la/lceda-pro-skills/actions/workflows/test.yml/badge.svg)](https://github.com/Yvainekuozyx-la/lceda-pro-skills/actions/workflows/test.yml)
+[![JLCEDA Pro](https://img.shields.io/badge/JLCEDA_Pro-%3E%3D_4.1.94_(Full_4.1.118%2B)-2563EB)](#requirements--install)
+[![Tests](https://img.shields.io/badge/Tests-97%2F97_Passing-16A34A)](#run-tests)
+[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D_18-339933?logo=node.js&logoColor=white)](#requirements--install)
+[![Python](https://img.shields.io/badge/Python-%3E%3D_3.9-3776AB?logo=python&logoColor=white)](#requirements--install)
+[![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B)](LICENSE)
 
-Reconstruct pages, mirrors and distinct symbol units. Extract PDF table rows, sample solid copper and export stack parameters. Official solving remains separate. [Configuration and limits](lceda-pcb-review/references/engineering.en.md)
+![Interactive PCB Review Report (Synthetic Demo)](docs/images/demo-report.png)
 
-## Netlist screening and branched paths
+</div>
 
-Run `node lceda-pcb-review/scripts/enet-review.mjs board.enet fresh.json` on a JLCEDA schematic netlist to screen duplicate references, pin conflicts, similar supply names and candidate LED resistors. With a board capture, check pad nets, measure multiple endpoint pairs and locate the closest same-layer straight traces. See [usage, limits and related projects](lceda-pcb-review/references/engineering.en.md).
+---
 
-## Independent symbol and connectivity checks
+## Try It in 10 Seconds (No Client Required)
 
-Follow the [quick reference](lceda-pcb-review/references/engineering.en.md) to retrieve source symbols by UUID and reconstruct schematic pages from geometry. A real board with 73 documented pins returned 53 connected matches, 10 explicit no-connects and 10 review items. Library coverage alone cannot establish device identity or function.
-
-## Install
-
-Use Node.js 18 or newer. Desktop operations need JLCEDA Pro 4.1.94 or newer, with 4.1.118 or newer for full functionality. Copy both skill folders side by side into your agent’s skills directory, typically `~/.agents/skills/` or `~/.claude/skills/`.
+A 100% synthetic, privacy-free `DemoPowerMcu` board (with an intentional `4 mil` below-capability via, an `8 mil` economic-tier via, and distant decoupling caps) is built right into the CLI:
 
 ```bash
 git clone https://github.com/Yvainekuozyx-la/lceda-pro-skills.git
 cd lceda-pro-skills
-node lceda-online-edit/scripts/lceda-ctl.mjs doctor
-node lceda-online-edit/scripts/lceda-ctl.mjs sessions
+npm run demo
 ```
 
-## Review a board
+Open `demo-output/result/report/01-DemoBoard/index.html` in any browser to explore the interactive SVG board map, filter findings, track manual sign-off progress, and export reviewed JSON.
 
-Ask your agent to review the target board read-only and report missing evidence. To collect a bundle manually, run one extraction command from the repository root, then run the mechanical audit.
+---
+
+## What It Includes
+
+### 1. `lceda-pcb-review` — Evidence-Driven 4-Stage Review SOP
+- **Unified CLI Orchestrator (`scripts/review.mjs`)**: Chains capture/import (`--session`, `--eprj3`, `--epro2`, `--enet`, or `--bundle`) → deterministic mechanical audit → optional BOM/CPL SMT checks → local interactive HTML report.
+- **Starter Scaffolds**: `init-spec` and `init-smt-rules` generate structured JSON templates from any bundle while leaving unverified fields blank so nothing is auto-approved.
+- **Dual-Source Extraction & Cross-Checking**: Online multi-board capture via `DMT_Board.getAllBoardsInfo()` plus standalone offline `.eprj3` / `.esch2` / `.epcb2` / `.epro2` V3 log parsing (`||""`, `|||`, keyed `PAD_NET`, footprint pads, bottom-side mirroring) and `check-client.mjs` comparison.
+- **Four-Way Pin & PDF Evidence**: `pin-evidence.mjs` pulls independent symbols by UUID from the client and reconstructs multi-page schematic connectivity; `datasheet-pins.py` extracts SHA-256-tracked pin tables from manufacturer PDFs.
+- **Engineering, Physical & JLCPCB DFM Checks**: Three-way netlist comparison, power trees & LDO thermal budgets, MOS operating states & derating, LED series branches, differential pair branch skew & closest same-layer straight-track clearance, return-via distance, solid copper pour projection, stackup/impedance solver input export (official solving remains separate), and 2/4/6-layer JLCPCB baselines (`0.15/0.25 mm` vias graded as `P1` economic; 8+ layers honestly flagged `UNVERIFIED`).
+- **SMT BOM/CPL Audit & Orientation Gates**: Handles UTF-8 / UTF-16LE BOM files, comma/semicolon/tab delimiters, grouped designators and ranges (`R1-R5`). `review-placement.mjs` keeps ordinary previews separate from human-confirmed engineering records before exporting rotation libraries.
+
+### 2. `lceda-online-edit` — Safe Desktop CLI Editing
+- **User Window Protection**: `close` strictly allowlists `origin === "cli"` sessions and rejects duplicate session IDs.
+- **Snapshot & Focus-Drift Guards**: Writes `lceda-online-snapshot/1` baselines with `baselineComplete`, checks `__assertStillActive()` across async steps, and reports `focusRestore`.
+- **Atomic PCB Transactions**: `--tx-pcb` requires scripts to read back, assert, and return `{ ok: true, verified: true }`; thrown errors or missing flags roll back automatically.
+- **Static Safety Layer & Canvas Markers**: Public `invokeCode()` blocks ordering APIs, reflective/Unicode/bracket bypasses, and unapproved destructive calls; `mark`/`unmark` resolve live `tabId` from `documentUuid`.
+
+---
+
+## Requirements & Install
+
+- **Node.js** `>= 18` (zero external npm dependencies)
+- **Python** `>= 3.9` (for `.epro2` archive imports; `pymupdf` needed only for `datasheet-pins.py`)
+- **JLCEDA Pro Desktop Client** (only for live capture/editing): `>= 4.1.94` base, `>= 4.1.118` full capabilities
 
 ```bash
-node lceda-pcb-review/scripts/extract-bundle.mjs --session SESSION_ID --out bundle
-# Offline alternative
-node lceda-pcb-review/scripts/extract-bundle.mjs --eprj3 PROJECT_DIR --out bundle
-node lceda-pcb-review/scripts/audit-bundle.mjs --bundle bundle --out audit
+git clone https://github.com/Yvainekuozyx-la/lceda-pro-skills.git
+cd lceda-pro-skills
+# Sync both skills into ~/.agents/skills/ (Antigravity & Codex)
+npm run sync
+# Or pick a custom target such as Claude Code:
+node scripts/sync-skills.mjs --target ~/.claude/skills
 ```
 
-## Check assembly files
+In **Antigravity**, open a fresh blank conversation and check `/lceda` to confirm the updated skills are loaded.
 
-Use the actual BOM and pick-and-place file (CPL) from the same board revision. The following example assumes a single board. For multiple boards, point `--sch` to the matching schematic netlist or omit it to use the board directory’s own netlist.
+---
+
+## Quick Commands
 
 ```bash
-node lceda-pcb-review/scripts/audit-smt.mjs --board bundle/boards/01-PCB1 --sch bundle/sch-netlist.json --bom BOM.csv --cpl CPL.csv --rules rules.json
+# Unified review entry point
+node lceda-pcb-review/scripts/review.mjs run --session <sessionId> --out <freshDir>
+node lceda-pcb-review/scripts/review.mjs run --eprj3 <projectDir> --out <freshDir>
+node lceda-pcb-review/scripts/review.mjs run --epro2 <archive.epro2> --out <freshDir>
+node lceda-pcb-review/scripts/review.mjs run --enet <board.enet> --out <freshDir>
+
+# Scaffolds & synthetic demo
+node lceda-pcb-review/scripts/review.mjs init-spec --bundle <bundleDir> --out spec.json
+node lceda-pcb-review/scripts/review.mjs init-smt-rules --bundle <bundleDir> --out rules.json
+npm run demo
+
+# Run full test suite (Node + Python)
+npm test
 ```
 
-Use comma, semicolon or tab separators and UTF-8 or UTF-16LE with a byte order mark. BOM fields include Designator, Quantity and LCSC Part #. Quote grouped designators such as "R1,R2" in comma-separated files. CPL fields are Designator, Mid X, Mid Y (mm), Layer and Rotation (degrees).
+See [lceda-pcb-review/references/engineering.en.md](lceda-pcb-review/references/engineering.en.md) for advanced workflows (`check-client.mjs`, `pin-evidence.mjs`, `datasheet-pins.py`, `review-placement.mjs`).
 
-Omit `--rules rules.json` for a first inventory. The [rules example](lceda-pcb-review/references/smt.md) shows how to exclude documented DNP, hand-installed and mechanical items. For each placed reference, supply independent evidence for its XY offsets, rotation sign and zero angle. The expected rotation is `sign × PCB angle + zeroDeg` modulo 360°. Never fit corrections to the file under review.
+---
 
-| Exit | Meaning |
-| --- | --- |
-| 0 | FILES_ALIGNED. Review pin 1, polarity and bottom-side orientation in the actual assembly preview before release. |
-| 1 | BLOCKED. Inspect the JSON issues for conflicts or missing evidence. |
-| 2 | BLOCKED. Check file paths, encoding, headers and input structure. |
+## Verification Status
 
-### Rotation library and visual checks
+| Area | Status | Notes |
+| :--- | :---: | :--- |
+| Automated unit & adversarial suite (93 Node + 4 Python) | **PASS (97/97)** | Covers unified CLI, scaffolds, synthetic demo, SMT parsing/gates, multi-page reconstruction, copper projection, impedance export, static guards, V3 `\|\|\|` & truncation handling |
+| Live desktop CLI & PCB transaction rollback (`JLCEDA Pro 4.1.128`) | **PASS (`HALF_OFFLINE`)** | Exercised `doc`/`doctor`/`sessions`/`inspect`/`snapshot`/`mark`/`unmark`/`close --destroy`, commit, throw rollback, and `return false` rollback |
+| Multi-board V3 pad & board review replay | **PASS** | 379 pads across 3 real designs matched desktop captures within `0.05 mil` per axis; multi-page `ESP32-S3` archive & interactive HTML report verified |
+| SMT negative replay & official preview landmarks | **PASS** | Verified tab/UTF-16LE exports, 9 fault injections, and `90°`/`3.04 mm` official preview errors; positive library export uses synthetic credentials |
+| Live `ONLINE` cloud project & real manual-confirmed SMT order | **Pending** | Not yet validated against an authenticated `ONLINE` cloud session or a desensitized real factory-confirmed SMT order; online impedance solving remains manual |
 
-Ascending groups such as R01-R03 preserve padding. Add `--checklist review.md` to create a new Markdown checklist. A vision-capable agent should open the PCB view, package drawing and assembly preview, reconcile viewing sides and record pin 1, polarity and connector orientation per reference. Missing evidence stays unverified.
+---
 
-Optional `--library library.json` reads a user-maintained array. Example disabled entry:
+## License
 
-```json
-[{"lcsc":"C123","footprint":"DEMO","side":"T","profile":"demo-v1","sign":1,"zeroDeg":0,"verified":false,"source":""}]
-```
-
-Set verified only after independent confirmation with a recorded source. Match the exact part, footprint, side (T/B) and process revision. Add `"profile":"demo-v1","offsets":{"U1":{"dxMm":0,"dyMm":0}}` to rules using actual board offsets. Duplicate matches require review. Explicit per-reference calibration takes priority. No factory library is bundled.
-
-## From preview to engineering confirmation
-
-Follow the [evidence example and official sources](lceda-pcb-review/references/placement.md). A vision agent supplies registered landmarks. The checker compares centers and pin quadrants and extracts the pin quadrant from TI-style tape rows. PREVIEW cannot teach the library. ENGINEERING needs matching design metadata, independent calibration and explicit human confirmation. Supply the matching confirmation object and complete checklist. Timeout approval and pending reviews are blocked. Optional --save creates a new file. Include --library old.json to retain previous entries.
-
-```bash
-node lceda-pcb-review/scripts/review-placement.mjs --audit audit.json --evidence evidence.json --save next.json
-```
-
-## Client and offline cross-check
-
-In Antigravity, check `/lceda` in a blank conversation. See [update verification](lceda-pcb-review/references/engineering.en.md#verify-an-antigravity-update).
-
-See the [client workflow](lceda-pcb-review/references/engineering.en.md). V3 pad reconstruction includes bottom mirroring and canvas origins. Three designs matched 379 pad anchors within 0.05 mil per axis. A desktop project copy exercised rollback, commit and restore. Non-SMD rows require assembly review. Missing calibration or manual approval still blocks library export. Regression suite includes 87 Node and four Python tests.
-
-## Interactive board report
-
-[Quick reference](lceda-pcb-review/references/engineering.en.md#interactive-review) · [Example inputs](lceda-pcb-review/references/review.example.json)
-
-Generate a local HTML board map and JSON evidence. Review functional requirements, power scenarios, pin pulls, ratings, return vias, differential sampling and mechanical envelopes. Model inputs require engineering evidence. Results remain subject to manual review.
-
-## Engineering review
-
-Use the [quick reference](lceda-pcb-review/references/engineering.en.md) for V3 .epro2 imports (Python 3.9+ and Node), per-board three-source comparison, pin evidence, power paths, analog estimates, substitute screening and revision differences. Extraction needs an empty destination. Offline results cannot establish client DRC or assembly orientation. New --tx-pcb scripts must read back and assert changes, then return `{ok:true, verified:true}`. Regenerate old SMT reports with --rules. Placement export checks file hashes, MPN and explicit human approval.
-
-Regression coverage includes a public ESP32-S3 archive, a local CD4060 capture, and PD manufacturing exports with nine fault injections. Official preview replay is a negative test. Successful receipt-based export uses synthetic fixtures only.
-
-## Run regression tests
-
-```bash
-node --test lceda-online-edit/test/lceda-ctl.test.mjs lceda-pcb-review/test/review-pipeline.test.mjs lceda-pcb-review/test/smt.test.mjs lceda-pcb-review/test/engineering.test.mjs lceda-pcb-review/test/design-review.test.mjs
-python lceda-pcb-review/test/import_epro2_test.py
-```
+[MIT](LICENSE)
