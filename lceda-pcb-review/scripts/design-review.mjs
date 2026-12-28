@@ -87,7 +87,7 @@ export function review(input){
     for(const f of mechanical.findings.filter(f=>!f.boardUuid||f.boardUuid===uuid))
       add('DRC / DFM',f.code,f.severity,f.title+' '+f.evidence+' '+f.fix,'audit-bundle',f.coord);
   } else add('DRC / DFM','DRC','UNVERIFIED','未附客户端审查结果');
-  if(!input.sheets?.length)add('网表','静态网表','UNVERIFIED','未提供独立静态数据，不能完成三方核验');
+  if(!input.sheets?.length&&!input.evidence?.nets?.length)add('网表','静态网表','UNVERIFIED','未提供独立静态数据，不能完成三方核验');
   for(const x of base.discrepancies)add('网表',x.key,x.status,JSON.stringify(x),'SCH / PCB / static',pins.get(x.key));
   for(const x of base.pinChecks)add('手册',x.ref+'.'+x.num,x.status,JSON.stringify(x),x.source,pins.get(x.ref+'.'+x.num));
   for(const x of [...base.analog,...base.rails,...base.alternatives])
@@ -233,6 +233,21 @@ export function review(input){
   }
   if(!boxes.length)add('机械','尺寸','UNVERIFIED','未提供器件包围盒');
   const counts={parts:parts.size,pins:[...parts.values()].reduce((v,p)=>v+Object.keys(p.pins).length,0),matched:base.pinChecks.filter(p=>p.status==='MATCH'&&parts.get(p.ref)?.pins?.[p.num]).length};
+  if(input.evidence){
+    const entries=Object.entries(input.evidence.devices);
+    counts.external=entries.filter(([,d])=>d.library&&!d.error).length;
+    for(const [ref,d] of entries)if(!d.library||d.error)
+      add('符号库',ref,'UNVERIFIED',d.error||'缺少独立符号来源',d.source,comps.get(ref));
+    for(const [ref,d] of entries)if(d.library&&!d.error){
+      const numbers=new Set([...Object.keys(d.local),...Object.keys(d.library)]);
+      const diff=[...numbers].filter(k=>!text(d.local[k])||d.local[k]!==d.library[k]);
+      if(diff.length)add('符号库',ref,'REVIEW','库与工程引脚定义不符或缺失 '+diff.join(', '),d.source);
+    }
+    for(const n of input.evidence.nets)if(n.labels.length>1)
+      add('网络别名',n.labels.join(' / '),'REVIEW',n.pins.map(p=>p.ref+'.'+p.num).join(', '),'静态连线');
+  }
+  counts.explicitNC=base.pinChecks.filter(p=>p.status==='EXPLICIT_NC').length;
+  add('覆盖率','明确不连接','MANUAL_REVIEW',counts.explicitNC+' 脚有双重 NC 证据，另计，仍须核查手册是否允许悬空');
   add('覆盖率','逐脚','MANUAL_REVIEW',counts.matched+' / '+counts.pins+' 逻辑脚满足四方匹配条件');
   counts.documented=base.pinChecks.filter(x=>text(x.source)&&text(x.names[0])&&parts.get(x.ref)?.pins?.[x.num]).length;
   const priority=['P0','BLOCKER','CONFLICT','P1','OVERLOAD','OVERHEAT','OUT_OF_RANGE','REVIEW','P2'];
@@ -242,12 +257,12 @@ export function review(input){
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- const {values:v}=parseArgs({options:Object.fromEntries(['board','sch','spec','static','previous','mechanical','out'].map(k=>[k,{type:'string'}]))});
+ const {values:v}=parseArgs({options:Object.fromEntries(['board','sch','spec','static','evidence','previous','mechanical','out'].map(k=>[k,{type:'string'}]))});
  const read=f=>f?JSON.parse(fs.readFileSync(f,'utf8').replace(/^\uFEFF/,'')):undefined;
  const file=n=>read(path.join(v.board,n+'.json'));
  const runId=v.mechanical?read(path.resolve(v.board,'../../meta.json')).runId:undefined;
  const report=review({runId,pcb:file('pcb-netlist'),geometry:file('pcb-geometry'),uuid:file('board-meta').uuid,
-   sch:read(v.sch),sheets:read(v.static),spec:read(v.spec),previous:read(v.previous),mechanical:read(v.mechanical)});
+   sch:read(v.sch),sheets:read(v.static),evidence:read(v.evidence),spec:read(v.spec),previous:read(v.previous),mechanical:read(v.mechanical)});
  fs.mkdirSync(v.out,{recursive:true});
  for(const [name,data] of [['review.json',JSON.stringify(report,null,2)],['index.html',render(report)]])
    fs.writeFileSync(path.join(v.out,name),data,{flag:'wx'});

@@ -7,6 +7,10 @@ Two skills for JLCEDA Pro / EasyEDA Pro desktop users working with Codex, Antigr
 - [Online editing](lceda-online-edit/SKILL.md) inspects existing sessions, captures a baseline and protects user windows during edits.
 - [PCB review](lceda-pcb-review/SKILL.md) collects evidence per board, checks core IC pins against manufacturer datasheets, reviews layout and assembly, and reports unresolved risks. Offline project extraction cannot provide live DRC or ratline results.
 
+## Independent symbol and connectivity checks
+
+Follow the [quick reference](lceda-pcb-review/references/engineering.en.md) to retrieve source symbols by UUID and reconstruct a single sheet from geometry. A real board with 73 documented pins returned 53 connected matches, 10 explicit no-connects and 10 review items. Library coverage alone cannot establish device identity or function.
+
 ## Install
 
 Use Node.js 18 or newer. Desktop operations need JLCEDA Pro 4.1.94 or newer, with 4.1.118 or newer for full functionality. Copy both skill folders side by side into your agent’s skills directory, typically `~/.agents/skills/` or `~/.claude/skills/`.
@@ -71,7 +75,7 @@ node lceda-pcb-review/scripts/review-placement.mjs --audit audit.json --evidence
 
 In Antigravity, check `/lceda` in a blank conversation. See [update verification](lceda-pcb-review/references/engineering.en.md#verify-an-antigravity-update).
 
-See the [client workflow](lceda-pcb-review/references/engineering.en.md). V3 pad reconstruction includes bottom mirroring and canvas origins. Three designs matched 379 pad anchors within 0.05 mil per axis. A desktop project copy exercised rollback, commit and restore. Non-SMD rows require assembly review. Missing calibration or manual approval still blocks library export. Regression suite includes 61 Node and four Python tests.
+See the [client workflow](lceda-pcb-review/references/engineering.en.md). V3 pad reconstruction includes bottom mirroring and canvas origins. Three designs matched 379 pad anchors within 0.05 mil per axis. A desktop project copy exercised rollback, commit and restore. Non-SMD rows require assembly review. Missing calibration or manual approval still blocks library export. Regression suite includes 69 Node and four Python tests.
 
 ## Interactive board report
 

@@ -1,5 +1,11 @@
 # 更新日志 / Changelog
 
+## 客户端符号与静态连通性 / Client symbols and static connectivity
+
+- 新增 pin-evidence.mjs 和 --evidence，校验库、板和采集来源。静态复算支持两种 Y 轴、直角旋转、网络端口和显式 NC。截断库重新读取一次，仍有问题则保留未验证。多标签网络保留全部标签。
+- Added capture-bound evidence and read-only library lookup. Reconstructs endpoint sets independently, separates explicit NC and flags aliases. Eight additional regressions cover rotation, junctions, split and incomplete library records, capture binding, NC and net identity.
+- 实测 / Replay: 55 components, 186 pins, 41 nets, 10 isolated pins. A second 32-pin project had 22 connected pins and 10 explicit NC. 69 Node + 4 Python tests. No factory approval inferred.
+
 ## 交互式工程复核 / Interactive design review
 
 - 新增需求与上下拉核查、用电工况和降额、走线投影与机构包围盒检查。支持本地 HTML 定位、勾选导出及同板增量比较。

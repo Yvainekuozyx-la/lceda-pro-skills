@@ -2,6 +2,19 @@
 
 [English](engineering.en.md)
 
+## 单页工程优先流程
+
+先按下节完成导入、客户端采集与 audit-bundle。保持同一工程副本会话打开，替换目录和会话 ID。使用 Node 20+、可执行的 python 3 和同级 lceda-online-edit。客户端须有下载库权限。两步使用同一份 SCH，若在板目录，请同时指定 --sch。
+
+```bash
+node lceda-pcb-review/scripts/pin-evidence.mjs --dir project --board capture/boards/01-main --session SESSION_ID --out pins.json
+node lceda-pcb-review/scripts/design-review.mjs --board capture/boards/01-main --sch capture/sch-netlist.json --spec spec.json --mechanical client-report/mechanical-audit.json --evidence pins.json --out review
+```
+
+不传 --session 只做几何复算。--evidence 与 --static 二选一。pins.json 含工程摘要、库 UUID、库文件摘要和静态网络，请本地保存。报告校验采集摘要，不能证明文件未被人为篡改。库是当前版本，需与工程版本对照。外部库失败不回填。手册型号、页码和脚名仍需提供。
+
+仅支持单页单单元、无镜像、直角旋转。多页、独立标签等不支持的输入请走下节手工比对。匿名网络只在完整端点集一致且至少两脚时关联客户端自动名。多标签保留复核。EXPLICIT_NC 要求静态明确标记、SCH 同意、无接线且 PCB 与焊盘为空，逐脚核实手册是否允许。MATCH 不证明功能正确。
+
 ## 导入和比对
 
 ```bash

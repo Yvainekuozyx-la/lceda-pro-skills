@@ -11,7 +11,7 @@ return `<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewpor
 <script>
 const data=${data},$=id=>document.getElementById(id),g=data.geometry,rows=data.rows;
 function el(parent,tag,value){const e=document.createElement(tag);e.textContent=value;parent.append(e);return e}
-$('summary').textContent=data.uuid+'　|　'+data.counts.parts+' 个器件　'+data.counts.pins+' 个引脚　'+g.componentPads.length+' 个焊盘　手册录入 '+data.counts.documented+'　四方匹配 '+data.counts.matched;
+$('summary').textContent=data.uuid+'　|　'+data.counts.parts+' 个器件　'+data.counts.pins+' 个引脚　'+g.componentPads.length+' 个焊盘　手册录入 '+data.counts.documented+'　四方匹配 '+data.counts.matched+'　明确 NC '+data.counts.explicitNC+(data.counts.external==null?'':'　外部库覆盖 '+data.counts.external+' 个位号');
 for(const r of data.base.rails)el($('power'),'div',r.chain.join(' → ')+' · '+r.ref+' '+r.status);
 for(const r of data.base.powerNets)el($('power'),'div',r.net+' → '+r.members.join(' '));
 const svg=$('map'),points=g.componentPads.concat(g.components).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));

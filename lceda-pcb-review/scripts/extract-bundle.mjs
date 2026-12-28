@@ -896,7 +896,7 @@ function isCopperLayerId(layerId) {
 /**
  * Split embedded V3 documents before resolving local primitive IDs.
  */
-function documents(raw) {
+export function documents(raw) {
   const blocks=[];
   let current=[];
   for (const line of raw.split(/\r?\n/)) {

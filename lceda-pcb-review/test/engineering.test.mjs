@@ -137,3 +137,94 @@ test('U prefix alone cannot turn a connector or discrete MOSFET into an IC',()=>
   assert.equal(needsIcDecoupling({ref:'U2',pins:[{name:'D'},{name:'G'},{name:'S'}]}),false);
   assert.equal(needsIcDecoupling({ref:'U3',footprint:'QFN-32'}),true);
 });
+import {createHash} from 'node:crypto';
+import {tip,topology,libraryPins} from '../scripts/pin-evidence.mjs';
+
+test('client Y direction controls quarter turns, unsupported transforms stop',()=>{
+  const c={x:10,y:10,rotation:90},p={x:5,y:0};
+  assert.deepEqual(tip(c,p),[10,5]);
+  assert.deepEqual(tip({...c,yAxisDirection:'up'},p),[10,15]);
+  assert.throws(()=>tip({...c,isMirror:true},p));
+  assert.throws(()=>tip({...c,rotation:45},p));
+});
+test('bare crossing is separate, T junction joins and exposes two labels',()=>{
+  const wire=(startX,startY,endX,endY)=>({startX,startY,endX,endY});
+  const points=[{x:0,y:0,label:'V',pin:{}},{x:2,y:2,label:'P',pin:{}}];
+  assert.equal(topology([wire(0,0,4,0),wire(2,-2,2,2)],points).nets.length,2);
+  const n=topology([wire(0,0,4,0),wire(2,0,2,2)],points).nets;
+  assert.equal(n.length,1);
+  assert.equal(n[0].conflict,true);
+});
+function libFixture(){
+  const row=(type,id,b)=>JSON.stringify({type,id,ticket:1})+'||'+JSON.stringify(b)+'|';
+  const head=row('DOCHEAD','doc',{uuid:'id',docType:'SYMBOL'});
+  const raw=[head,row('META','META',{}),head,row('PIN','p',{}),
+    row('ATTR','n',{parentId:'p',key:'Pin Number',value:'1'}),
+    row('ATTR','a',{parentId:'p',key:'Pin Name',value:'IN'})].join('\n');
+  return {raw,read:s=>libraryPins({id:{path:'lib',uuid:'id'}},s,'id','lib')};
+}
+test('client split symbol documents require matching UUID and one pin block',()=>{
+  const {read,raw}=libFixture();
+  assert.deepEqual(read(raw),{1:'IN'});
+  assert.throws(()=>read(raw.replace('"uuid":"id"','"uuid":"other"')));
+  assert.throws(()=>read(raw+'\n'+raw));
+});
+test('truncated library tail cannot count even when pins were readable',()=>{
+  const {read,raw}=libFixture();
+  assert.throws(()=>read(raw+'\n{"type":"ATTR","id":"t"}||'),/Incomplete/);
+});
+function captured(nc=false){
+  const x=example();
+  x.uuid='board';
+  x.pcb.projectId=x.sch.projectId='project';
+  const [a,b]=x.sheets[0].nets;
+  for(const n of [a,b]){
+    n.labels=[n.name];
+    for(const p of n.pins)p.name=n.name;
+  }
+  x.sheets=[];
+  if(nc){
+    x.pcb.parts[0].pins[1].net=x.sch.parts[0].pins[1].net=x.geometry.componentPads[0].net='';
+    x.sch.parts[0].pins[1].noConnected=true;
+    a.pins[0].nc=true;
+  }
+  x.evidence={schema:'pin-evidence/1',board:x.uuid,nets:nc?[b]:[a,b],unconnected:nc?a.pins:[],
+    capture:createHash('sha256').update(JSON.stringify([x.sch,x.pcb,x.geometry])).digest('hex'),
+    devices:{U1:{source:'a'.repeat(32)+'|'+'b'.repeat(32),mpn:'X',librarySha256:'0'.repeat(64),
+      library:{1:'VIN',2:'VOUT'},local:{1:'VIN',2:'VOUT'}}}};
+  return x;
+}
+test('evidence binds capture and board, never falls back to inline library',()=>{
+  const x=captured();
+  assert.equal(analyze(x).pinChecks[0].status,'MATCH');
+  delete x.evidence.devices.U1.library;
+  assert.equal(analyze(x).pinChecks[0].status,'UNVERIFIED');
+  assert.throws(()=>analyze({...x,uuid:'other'}));
+  x.geometry.componentPads[0].net='GND';
+  assert.throws(()=>analyze(x));
+});
+test('NC requires explicit agreement and never counts as connected',()=>{
+  const x=captured(true);
+  assert.equal(analyze(x).pinChecks[0].status,'EXPLICIT_NC');
+  x.evidence.unconnected[0].nc=false;
+  assert.equal(analyze(x).pinChecks[0].status,'UNVERIFIED');
+});
+test('aliases or missing endpoints block otherwise matching named nets',()=>{
+  const x=captured();
+  x.evidence.nets[0].labels.push('alias');
+  x.evidence.nets[1].pins.pop();
+  assert.deepEqual(analyze(x).pinChecks.map(p=>p.status),['REVIEW','REVIEW']);
+});
+test('anonymous equivalence requires all endpoints and client-generated name',()=>{
+  const x=captured(),n=x.evidence.nets[1];
+  n.name=null;n.labels=[];
+  assert.equal(analyze(x).pinChecks[1].status,'REVIEW');
+  for(const a of [x.sch,x.pcb]){
+    a.parts[0].pins[2].net=a.parts[1].pins[1].net='$1N5';
+  }
+  x.geometry.componentPads[1].net='$1N5';
+  x.evidence.capture=createHash('sha256').update(JSON.stringify([x.sch,x.pcb,x.geometry])).digest('hex');
+  assert.equal(analyze(x).pinChecks[1].status,'MATCH');
+  n.pins.pop();
+  assert.equal(analyze(x).pinChecks[1].status,'REVIEW');
+});

@@ -1,4 +1,5 @@
 // Supplemental calculations only. Never authorizes fabrication.
+import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -16,7 +17,7 @@ function index(rows, key) {
   return map;
 }
 
-export function analyze({pcb,geometry,sch={parts:[]},sheets=[],spec={},previous}) {
+export function analyze({pcb,geometry,sch={parts:[]},sheets=[],spec={},previous,evidence,uuid}) {
   const parts=index(pcb.parts,'ref'), symbols=index(sch.parts,'ref');
   const locations=index(geometry.components,'designator');
   if (!parts.size) throw Error('Empty PCB');
@@ -26,6 +27,7 @@ export function analyze({pcb,geometry,sch={parts:[]},sheets=[],spec={},previous}
     const key=ref+'.'+num;
     if (!pins.has(key)) pins.set(key,{key,ref,num:String(num)});
     const row=pins.get(key);
+    if (row.ref!==ref||row.num!==String(num))throw Error('Ambiguous pin key');
     if (row[source] || conflict) row.conflict=true;
     row[source]={net,name};
     if (source==='pcb' && text(net)) {
@@ -37,28 +39,65 @@ export function analyze({pcb,geometry,sch={parts:[]},sheets=[],spec={},previous}
     for (const [ref,p] of map)
       for (const [num,pin] of Object.entries(p.pins))
         add(ref,num,source,pin.net,pin.name,pin.hasConflict);
+  if(evidence){
+    const capture=createHash('sha256').update(JSON.stringify([sch,pcb,geometry])).digest('hex');
+    if(evidence.capture!==capture||sheets.length||evidence.schema!=='pin-evidence/1'||!uuid||uuid!==evidence.board||
+        !pcb.projectId||pcb.projectId!==sch.projectId)throw Error('Mixed or unbound pin evidence');
+    const groups=new Map();
+    for(const row of pins.values()){
+      const n=row.sch?.net;
+      if(!text(n))continue;
+      if(!groups.has(n))groups.set(n,new Set());
+      groups.get(n).add(row.key);
+    }
+    for(const net of evidence.nets){
+      const keys=net.pins.map(p=>p.ref+'.'+p.num);
+      const name=pins.get(keys[0])?.sch?.net,expected=groups.get(name);
+      const exact=expected?.size===keys.length&&new Set(keys).size===keys.length&&keys.every(k=>expected.has(k));
+      const anonymous=net.name===null&&keys.length>=2&&/^\$\d+N\d+$/.test(name);
+      for(const p of net.pins){
+        add(p.ref,p.num,'static',anonymous&&exact?name:net.name,p.name,
+          !exact||net.conflict||p.nc||net.labels.length>1||(!anonymous&&net.labels[0]!==net.name));
+        const row=pins.get(p.ref+'.'+p.num);
+        row.static.labels=net.labels;
+        if(symbols.get(p.ref)?.pins[p.num]?.noConnected)row.conflict=true;
+        row.static.byEndpoints=anonymous&&exact;
+      }
+    }
+    for(const p of evidence.unconnected){
+      add(p.ref,p.num,'static','',p.name);
+      const row=pins.get(p.ref+'.'+p.num);
+      row.nc=p.nc===true&&symbols.get(p.ref)?.pins[p.num]?.noConnected===true&&row.sch?.net===''&&row.pcb?.net==='';
+      if(row.sch?.net||row.pcb?.net)row.conflict=true;
+    }
+  }
   for (const page of sheets) for (const net of page.nets)
     for (const p of net.pins) add(p.ref,p.num,'static',net.name,p.name);
   for (const row of pins.values()) {
     const values=[row.pcb,row.sch,row.static].map(x=>x?.net).filter(text);
     row.status=row.conflict || new Set(values).size>1 ? 'CONFLICT' :
-      values.length===3 ? 'MATCH' : 'UNVERIFIED';
+      row.nc ? 'EXPLICIT_NC' : values.length===3 ? 'MATCH' : 'UNVERIFIED';
   }
   const pinChecks=[];
   for (const [ref,device] of Object.entries(spec.devices??{})) {
-    const numbers=new Set([...Object.keys(device.datasheet??{}),...Object.keys(device.library??{}),
+    const info=evidence?.devices[ref];
+    const library=evidence?info?.library:device.library;
+    const librarySource=evidence?(!info?.error&&info?.mpn===device.mpn&&/^[a-f0-9]{32}\|[a-f0-9]{32}$/i.test(info?.source)&&
+      /^[a-f0-9]{64}$/.test(info.librarySha256)?info.source:undefined):device.librarySource;
+    const numbers=new Set([...Object.keys(device.datasheet??{}),...Object.keys(library??{}),
       ...[...pins.values()].filter(p=>p.ref===ref).map(p=>p.num)]);
     if (!numbers.size) throw Error('No pins '+ref);
     for (const num of numbers) {
       const row=pins.get(ref+'.'+num);
       const pads=geometry.componentPads.filter(p=>p.designator===ref && String(p.padNumber)===num);
-      const names=[device.datasheet?.[num],device.library?.[num],row?.sch?.name];
+      const names=[device.datasheet?.[num],library?.[num],row?.sch?.name];
+      if(evidence)names.push(info?.local?.[num],row?.static?.name);
       const identified=text(device.mpn) && parts.get(ref)?.mpn===device.mpn &&
-        symbols.get(ref)?.mpn===device.mpn && text(device.source) && text(device.librarySource);
+        symbols.get(ref)?.mpn===device.mpn && text(device.source) && text(librarySource);
       const status=!identified || !names.every(text) || !pads.length ? 'UNVERIFIED' :
         new Set(names).size>1 || pads.some(p=>p.net!==row?.pcb?.net) || row?.status==='CONFLICT'
-          ? 'REVIEW' : row?.status==='MATCH' ? 'MATCH' : 'UNVERIFIED';
-      pinChecks.push({ref,num,names,pads:pads.map(p=>p.net),status,source:device.source,librarySource:device.librarySource});
+          ? 'REVIEW' : ['MATCH','EXPLICIT_NC'].includes(row?.status) ? row.status : 'UNVERIFIED';
+      pinChecks.push({ref,num,names,pads:pads.map(p=>p.net),status,source:device.source,librarySource,librarySha256:info?.librarySha256,netStatus:row?.status});
     }
   }
   const groups={};
@@ -167,13 +206,13 @@ export function analyze({pcb,geometry,sch={parts:[]},sheets=[],spec={},previous}
     }
   }
   return {schema:'engineering/1',status:'MANUAL_REVIEW',spec,groups,powerNets,rails,analog,alternatives,pinChecks,
-    discrepancies:[...pins.values()].filter(x=>x.status!=='MATCH'),snapshot,changes};
+    pinEvidence:evidence,discrepancies:[...pins.values()].filter(x=>x.status!=='MATCH'),snapshot,changes};
 }
 
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
-  const {values:v}=parseArgs({options:Object.fromEntries(['board','sch','static','spec','previous'].map(k=>[k,{type:'string'}]))});
+  const {values:v}=parseArgs({options:Object.fromEntries(['board','sch','static','evidence','spec','previous'].map(k=>[k,{type:'string'}]))});
   const read=f=>f?JSON.parse(fs.readFileSync(f,'utf8').replace(/^\uFEFF/,'')):undefined;
-  const result=analyze({pcb:read(path.join(v.board,'pcb-netlist.json')),geometry:read(path.join(v.board,'pcb-geometry.json')),
-    sch:read(v.sch),sheets:read(v.static),spec:read(v.spec),previous:read(v.previous)});
+  const result=analyze({uuid:v.evidence?read(path.join(v.board,'board-meta.json')).uuid:undefined,pcb:read(path.join(v.board,'pcb-netlist.json')),geometry:read(path.join(v.board,'pcb-geometry.json')),
+    sch:read(v.sch),sheets:read(v.static),evidence:read(v.evidence),spec:read(v.spec),previous:read(v.previous)});
   console.log(JSON.stringify(result,null,2));
 }
