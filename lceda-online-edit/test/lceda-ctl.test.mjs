@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
 
 import {
   MIN_BASE_VERSION,
@@ -261,7 +263,7 @@ test('buildMarkerScript ignores stale saved tabId when target.documentUuid is ve
 test('explicit empty/missing --cli fails loudly without silent fallback (P1-10) & helpers validate edge cases', () => {
   assert.throws(() => findCli('', true), (e) => e.code === 'INVALID_EXPLICIT_CLI');
   assert.throws(() => findCli(true, true), (e) => e.code === 'INVALID_EXPLICIT_CLI');
-  assert.throws(() => findCli('C:\\non-existent\\fake-lceda.exe', true), (e) => e.code === 'EXPLICIT_CLI_NOT_FOUND');
+  assert.throws(() => findCli(path.resolve(os.tmpdir(), 'non-existent-fake-lceda-bin'), true), (e) => e.code === 'EXPLICIT_CLI_NOT_FOUND');
 
   assert.throws(() => normalizeColor('256,0,0'), (e) => e.code === 'INVALID_COLOR');
   assert.throws(() => normalizeColor('10,,30'), (e) => e.code === 'INVALID_COLOR');
