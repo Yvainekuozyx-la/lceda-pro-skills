@@ -2,6 +2,35 @@
 
 [中文](engineering.md)
 
+## Schematic netlist only
+
+```bash
+node lceda-pcb-review/scripts/enet-review.mjs board.enet new-report.json
+```
+
+Use JLCEDA components / pinInfoMap JSON and a fresh output path. Exit 1 indicates duplicate references, pin conflicts or a read error. Review findings even on exit 0. Similar supplies remain separate. A candidate resistor needs an exclusive two-terminal node next to the LED. Board review also checks the pad nets. Confirm population, current, resistance and polarity separately.
+
+## Multiple endpoint scopes
+
+Merge these fields into spec.json after substituting actual pin numbers. The primary scope uses signals. Alternatives are numbered #1, #2 and so on. Set pair.maxSkewMm only with a documented limit.
+
+```json
+{
+  "signals":[{"net":"DP","ends":["J1.A6","U1.2"]},{"net":"DN","ends":["J1.A7","U1.3"]}],
+  "pairs":[{"a":"DP","b":"DN","alternates":[{"ends":[["J1.B6","U1.2"],["J1.B7","U1.3"]]}]}]
+}
+```
+
+Single-signal lengths still require an unbranched net. BRANCH_ONLY follows a unique outer-layer tree path. PROJECTED records all off-center through vias on the net. A projection must be unique and within both trace half-width and via radius. Vertical lengths and lateral offsets are excluded. Loops, islands, dangling branches, pours, arcs, blind vias and uncertain anchors prevent estimates. Straight-track gaps include endpoints and crossings but exclude vias, arcs and pads. Neither measurement substitutes for DRC or impedance analysis.
+
+## Related projects
+
+Independent implementations inspired by the following projects. No runtime dependency.
+
+- [easyeda/easyeda-enhanced-pcb-skill · Apache-2.0](https://github.com/easyeda/easyeda-enhanced-pcb-skill/blob/main/references/hs-tools.md) — endpoint scopes and branches
+- [easyeda/easyeda-schematic-review-skill · Apache-2.0](https://github.com/easyeda/easyeda-schematic-review-skill/blob/main/scripts/lint.mjs) — pin-name boundaries and review evidence
+- [Jean-Valjean-dev/lceda-review · MIT](https://github.com/Jean-Valjean-dev/lceda-review) — rail names, LED topology and public sample-board.enet
+
 ## Single-sheet evidence
 
 Run the import, client capture and audit below first. Keep the same session open. Use Node 20+, Python 3 on PATH as python, the sibling lceda-online-edit skill and library download permission. For a board-specific schematic pass the same --sch to both commands.
@@ -82,4 +111,4 @@ Only --board and --out are mandatory. Use a fresh directory. Optional inputs mus
 
 Extend the existing spec with [synthetic input examples](review.example.json). Replace every example assumption. requirements binds a required feature to a pin and optional net. pinRules checks direct two-terminal pulls by exact value string, rail and reference or checks net/nc. limits compares values to supplied bounds in consistent units. loads supports resistive, mos and diode loss with duty from 0 to 1, watts, volts, amps and ohms. MOS conduction loss requires condition. modes.volts specifies assumed node voltages for each mos pin map. Body diode bias and drive are static indications only. No transient solver or automatic datasheet extraction.
 
-signals.ends uses two ref.pin identifiers. Only simple unbranched centerlines count toward planar length. Via barrel length is excluded. pairs samples same-layer edge gaps at segment midpoints. Return via distances and clearances are projected mm. loops uses ordered pad anchors. zones are supplied board-coordinate rectangles in mil for plane voids or keepouts. bodies are already oriented axis-aligned boxes centered at the component anchor, in mm, with optional room above that side. mounts lists pads for manual inspection. No inferred plane connectivity, impedance, STEP collision or factory approval.
+signals.ends uses two ref.pin identifiers. Only simple unbranched centerlines count toward planar length. Via barrel length is excluded. pairs measures the closest same-layer straight segments across the two nets. Return via distances and clearances are projected mm. loops uses ordered pad anchors. zones are supplied board-coordinate rectangles in mil for plane voids or keepouts. bodies are already oriented axis-aligned boxes centered at the component anchor, in mm, with optional room above that side. mounts lists pads for manual inspection. No inferred plane connectivity, impedance, STEP collision or factory approval.

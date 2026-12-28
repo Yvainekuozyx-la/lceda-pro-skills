@@ -1,5 +1,11 @@
 # 更新日志 / Changelog
 
+## 离线网表与差分分支 / Offline netlists and differential branches
+
+- 新增 JLCEDA .enet 初审。修复字符串 no、false 和带空格装配字段的读取。空网与非空网的同脚冲突保留。增加禁接脚、相似电源名与 LED 串联支路复核。
+- Replaced midpoint sampling with closest same-layer straight segments. Added explicit alternative endpoints, branch measurements, projected via offsets and conservative rejection of ambiguous paths.
+- 新增 10 项回归 / 10 additional regressions. 79 Node + 4 Python. See the engineering guides for external references.
+
 ## 客户端符号与静态连通性 / Client symbols and static connectivity
 
 - 新增 pin-evidence.mjs 和 --evidence，校验库、板和采集来源。静态复算支持两种 Y 轴、直角旋转、网络端口和显式 NC。截断库重新读取一次，仍有问题则保留未验证。多标签网络保留全部标签。

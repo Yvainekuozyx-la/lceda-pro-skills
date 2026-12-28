@@ -93,6 +93,14 @@ function normalizeDeviceIdentity(props) {
  * - Duplicate designators with overlapping pins OR mismatched device/part identity (R2-12)
  * - Same (ref, pin) connected to conflicting nets (`anomalies.pinNetConflicts`)
  */
+function netlistFlag(value,fallback){
+  if(value==null||value==='')return fallback;
+  const token=String(value).trim().toLowerCase();
+  if(['1','true','yes','是'].includes(token))return true;
+  if(['0','false','no','否'].includes(token))return false;
+  throw Error('Unknown netlist flag '+token);
+}
+
 export function normalizeJlcedaNetlist(raw, schMeta = {}) {
   const byRef = new Map();
   const parts = [];
@@ -167,8 +175,8 @@ export function normalizeJlcedaNetlist(raw, schMeta = {}) {
         footprint: props.FootprintName || props.Footprint || null,
         lcsc: props['Supplier Part'] || props.LCSC || meta.supplierId || null,
         mpn: props['Manufacturer Part'] || meta.manufacturerId || null,
-        addIntoBom: meta.addIntoBom !== undefined ? meta.addIntoBom : (props.AddIntoBom !== undefined ? Boolean(props.AddIntoBom) : true),
-        addIntoPcb: meta.addIntoPcb !== undefined ? meta.addIntoPcb : (props.AddIntoPcb !== undefined ? Boolean(props.AddIntoPcb) : true),
+        addIntoBom: netlistFlag(meta.addIntoBom ?? props.AddIntoBom ?? props['Add into BOM'],true),
+        addIntoPcb: netlistFlag(meta.addIntoPcb ?? props.AddIntoPcb ?? props['Convert to PCB'],true),
         pins: {},
       };
       byRef.set(ref, part);
@@ -185,7 +193,7 @@ export function normalizeJlcedaNetlist(raw, schMeta = {}) {
       const metaPin = (meta.pins && meta.pins[num]) || {};
       const net = String((info && info.net) || '').trim();
       const pinName = String((info && (info.name || info.pinName)) || metaPin.name || '');
-      const explicitNoConn = Boolean((info && info.noConnected) || metaPin.noConnected);
+      const explicitNoConn = netlistFlag(info?.noConnected,false) || netlistFlag(metaPin.noConnected,false);
       const namedNc = /^(NC|DNC)$/i.test(net);
       const existing = part.pins[num];
 
@@ -203,7 +211,7 @@ export function normalizeJlcedaNetlist(raw, schMeta = {}) {
           name: existing.name || pinName,
           noConnected: existing.noConnected || explicitNoConn,
           namedNc: existing.namedNc || namedNc,
-          hasConflict: existing.hasConflict || (existing.net !== net && Boolean(existing.net && net)),
+          hasConflict: existing.hasConflict || existing.net !== net,
         };
       } else {
         part.pins[num] = {
@@ -223,7 +231,7 @@ export function normalizeJlcedaNetlist(raw, schMeta = {}) {
       for (const [rawNum, mp] of Object.entries(meta.pins || {})) {
         const num = String(rawNum);
         if (!part.pins[num]) {
-          part.pins[num] = { net: '', name: String(mp.name || ''), noConnected: Boolean(mp.noConnected), namedNc: false, hasConflict: false };
+          part.pins[num] = { net: '', name: String(mp.name || ''), noConnected: netlistFlag(mp.noConnected,false), namedNc: false, hasConflict: false };
         } else {
           if (!part.pins[num].name && mp.name) part.pins[num].name = String(mp.name);
           if (mp.noConnected) part.pins[num].noConnected = true;
@@ -235,7 +243,7 @@ export function normalizeJlcedaNetlist(raw, schMeta = {}) {
     if (!meta.pins || Object.keys(meta.pins).length === 0) continue;
     const pinsOut = {};
     for (const [num, mp] of Object.entries(meta.pins)) {
-      pinsOut[String(num)] = { net: '', name: String(mp.name || ''), noConnected: Boolean(mp.noConnected), namedNc: false, hasConflict: false };
+      pinsOut[String(num)] = { net: '', name: String(mp.name || ''), noConnected: netlistFlag(mp.noConnected,false), namedNc: false, hasConflict: false };
     }
     const part = {
       ref,
@@ -244,8 +252,8 @@ export function normalizeJlcedaNetlist(raw, schMeta = {}) {
       footprint: null,
       lcsc: meta.supplierId || null,
       mpn: meta.manufacturerId || null,
-      addIntoBom: meta.addIntoBom !== undefined ? meta.addIntoBom : true,
-      addIntoPcb: meta.addIntoPcb !== undefined ? meta.addIntoPcb : true,
+      addIntoBom: netlistFlag(meta.addIntoBom,true),
+      addIntoPcb: netlistFlag(meta.addIntoPcb,true),
       pins: pinsOut,
     };
     byRef.set(ref, part);

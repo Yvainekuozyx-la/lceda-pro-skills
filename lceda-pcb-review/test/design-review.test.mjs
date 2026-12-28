@@ -71,3 +71,94 @@ test('HTML does not interpolate hostile net names as markup',()=>{
  const html=render(review(x));assert.equal(html.split('<script>').length,2);
  new Function(html.split('<script>')[1].split('</script>')[0]);
 });
+import {branchPath,closestTracks} from '../scripts/board-checks.mjs';
+import {screen} from '../scripts/enet-review.mjs';
+import {normalizeJlcedaNetlist} from '../scripts/extract-bundle.mjs';
+
+function fork(){
+ const x=sample(),g=x.geometry;
+ g.tracks.push({...g.tracks[0],x1:50,x2:50,y2:60});
+ g.componentPads.push({designator:'J1',padNumber:'2',x:50,y:60,net:'G',layer:1});
+ return g;
+}
+test('branch endpoints follow the tree and exclude off-path copper',()=>{
+ const g=fork(),v=branchPath(g,'G',['J1.2','R1.1']);
+ assert.equal(v.planarMm,2.54);
+ assert.deepEqual(v.otherPads,['U1.1']);
+ assert.equal(route(g,'G',['J1.2','R1.1']).status,'UNVERIFIED');
+});
+test('branch estimates reject cycles, missing anchors and disconnected copper',()=>{
+ for(const setup of [g=>g.tracks.push({...g.tracks[0]}),g=>g.componentPads.pop(),
+  g=>g.tracks.push({...g.tracks[0],y1:35,y2:35,x2:12}),g=>g.arcs.push({net:'G'}),g=>g.pours.push({net:'G'})]){
+   const g=fork();setup(g);
+   assert.equal(branchPath(g,'G',['U1.1','R1.1']),null);
+ }
+});
+test('a projected via must meet a unique trace and be disclosed',()=>{
+ const g=fork(),v={x:50,y:11,viaType:0,net:'G',diameter:18};
+ g.tracks[2].layer=2;g.tracks[2].y1=11;g.componentPads.at(-1).layer=2;g.vias.push(v);
+ const read=()=>branchPath(g,'G',['J1.2','R1.1']);
+ assert.equal(read().offsets[0].offsetMm,.0254);
+ assert.equal(read().pathVias,1);
+ v.viaType=1;assert.equal(read(),null);
+ v.viaType=0;v.y=13;g.tracks[2].y1=13;assert.equal(read(),null);
+});
+test('edge gap covers end spans and crossings but not different layers',()=>{
+ const g=sample().geometry,t=g.tracks[1];
+ t.x1=99;t.x2=99;t.y2=40;
+ assert.equal(closestTracks(g,'G','S').edgeMm,.127);
+ t.y1=0;
+ assert.ok(closestTracks(g,'G','S').edgeMm<0);
+ t.layer=2;assert.equal(closestTracks(g,'G','S'),null);
+ t.layer=1;t.width=0;assert.equal(closestTracks(g,'G','S'),null);
+});
+test('alternate pair paths have explicit pins and independent results',()=>{
+ const x=sample();x.geometry=fork();
+ x.spec={signals:[{net:'G',ends:['U1.1','R1.1']},{net:'S',ends:['U1.2','R1.2']}],
+  pairs:[{a:'G',b:'S',alternates:[{ends:[['J1.2','U1.1'],['U1.2','R1.2']]},{ends:[]}]}]};
+ assert.deepEqual(review(x).rows.filter(r=>r.group==='差分').map(r=>r.status),['BRANCH_ONLY','BRANCH_ONLY','UNVERIFIED']);
+});
+const unit=(ref,nets)=>({props:{Designator:ref},pinInfoMap:Object.fromEntries(nets.map((net,i)=>[i+1,{net}]))});
+test('string false values do not opt into assembly or NC',()=>{
+ const c=unit('D1',['','GND']);
+ Object.assign(c.props,{'Add into BOM':'no','Convert to PCB':'0'});
+ c.pinInfoMap[1].noConnected='false';
+ const read=()=>normalizeJlcedaNetlist({components:{c}}).parts[0];
+ assert.equal(read().addIntoBom,false);
+ assert.equal(read().addIntoPcb,false);
+ assert.equal(read().pins[1].noConnected,false);
+ c.props.AddIntoBom='maybe';assert.throws(read);
+});
+test('offline screen surfaces duplicate pins and similar isolated supplies',()=>{
+ const r=screen({components:{a:unit('R1',['+5V','GND']),b:unit('R1',['+5V','']),c:unit('C1',['VCC +5V','GND'])}});
+ assert.equal(r.status,'CONFLICT');
+ for(const group of ['相似电源名','引脚网络冲突','重复位号'])assert.ok(r.rows.some(x=>x.group===group));
+ assert.throws(()=>screen({components:{}}));
+});
+test('NC names use boundaries and are never proof of a fault',()=>{
+ const c=unit('U1',['A','B','C']);
+ ['SYNC','NC2','DNC'].forEach((name,i)=>c.pinInfoMap[i+1].name=name);
+ const r=screen({components:{c}}).rows.filter(x=>x.group==='禁接脚复核');
+ assert.deepEqual(r.map(x=>x.id),['U1.2','U1.3']);
+ assert.ok(r.every(x=>x.status==='REVIEW'));
+});
+test('LED candidates exclude parallel resistors and shared control nodes',()=>{
+ const components={led:unit('LED1',['VCC','A']),r:unit('R1',['A','GND']),j:unit('J1',['VCC','GND'])};
+ const read=()=>screen({components}).rows.find(x=>x.group==='LED 串联支路').status;
+ assert.equal(read(),'SCHEMATIC_ONLY');
+ components.r=unit('R1',['A','VCC']);assert.equal(read(),'REVIEW');
+ components.r=unit('R1',['A','GND']);components.q=unit('Q1',['A']);assert.equal(read(),'REVIEW');
+});
+test('LED board check needs every physical pad to agree',()=>{
+ const x=sample();
+ x.pcb.parts=[{ref:'LED1',pins:{1:{net:'G'},2:{net:'V'}}},x.pcb.parts[1],{ref:'J',pins:{1:{net:'S'}}}];
+ x.sch=structuredClone(x.pcb);
+ x.geometry.componentPads=x.geometry.componentPads.filter(p=>p.designator!=='U1');
+ x.geometry.componentPads.push({designator:'LED1',padNumber:'1',net:'G'},{designator:'LED1',padNumber:'2',net:'V'});
+ assert.equal(item(x,'LED 串联支路').status,'TOPOLOGY_ONLY');
+ x.geometry.componentPads.push({designator:'J2',padNumber:'1',net:'G'});
+ assert.equal(item(x,'LED 串联支路').status,'REVIEW');
+ x.geometry.componentPads.pop();
+ x.geometry.componentPads.at(-1).net='Z';
+ assert.equal(item(x,'LED 串联支路').status,'REVIEW');
+});

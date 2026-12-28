@@ -2,6 +2,35 @@
 
 [English](engineering.en.md)
 
+## 只有原理图网表
+
+```bash
+node lceda-pcb-review/scripts/enet-review.mjs board.enet new-report.json
+```
+
+输入为 JLCEDA 导出的 components / pinInfoMap JSON。输出路径必须不存在。退出 1 时检查重复位号、同脚冲突或读取错误。退出 0 仍应查看所有 REVIEW。网名相近只提醒，LED 仅寻找独占两端节点的串联电阻候选。只有 SCH 时不证明 PCB 正确。完整板检查另核电阻和 LED 对应的焊盘网络。即使找到支路，也应确认装配、阻值、电流与极性。
+
+## 多组端点
+
+把下列字段合入 spec.json。示例脚号必须按实际器件替换。主路径取 signals，附加路径依次编号 #1、#2。可在 pair 中指定有依据的 maxSkewMm。
+
+```json
+{
+  "signals":[{"net":"DP","ends":["J1.A6","U1.2"]},{"net":"DN","ends":["J1.A7","U1.3"]}],
+  "pairs":[{"a":"DP","b":"DN","alternates":[{"ends":[["J1.B6","U1.2"],["J1.B7","U1.3"]]}]}]
+}
+```
+
+单网信号路径仍要求无分支。差分项允许外层直线树形网络。BRANCH_ONLY 只计算指定端点间的唯一路径。PROJECTED 表示全网存在偏心通孔，孔中心投影必须唯一且位于走线半宽和孔盘半径内。输出 offsets，忽略竖直长度与偏心距离。环路、断线、悬枝、同网铺铜、圆弧、盲埋孔或锚点不明时不推算。间距仅计同层直线段，含端点和交叉，不计过孔、圆弧和焊盘。不得用该值代替 DRC 或阻抗求解。
+
+## 参考项目
+
+按下列开源项目的思路独立实现。无需安装它们。
+
+- [easyeda/easyeda-enhanced-pcb-skill · Apache-2.0](https://github.com/easyeda/easyeda-enhanced-pcb-skill/blob/main/references/hs-tools.md) — endpoint scopes and branches
+- [easyeda/easyeda-schematic-review-skill · Apache-2.0](https://github.com/easyeda/easyeda-schematic-review-skill/blob/main/scripts/lint.mjs) — pin-name boundaries and review evidence
+- [Jean-Valjean-dev/lceda-review · MIT](https://github.com/Jean-Valjean-dev/lceda-review) — rail names, LED topology and public sample-board.enet
+
 ## 单页工程优先流程
 
 先按下节完成导入、客户端采集与 audit-bundle。保持同一工程副本会话打开，替换目录和会话 ID。使用 Node 20+、可执行的 python 3 和同级 lceda-online-edit。客户端须有下载库权限。两步使用同一份 SCH，若在板目录，请同时指定 --sch。
@@ -84,5 +113,5 @@ node lceda-pcb-review/scripts/design-review.mjs --board capture/boards/01-main -
 
 - requirements 绑定需求、型号、脚号及可选网络，required 未指定时保留待核。pinRules 可检查 net、nc 或两端上拉下拉的位号、阻值原文和目标电源。limits 用相同单位输入边界和实际值，按手册区分推荐值与绝对额定值。
 - loads 支持 resistive、mos 和 diode。占空比 0～1，参数用 V、A、Ω、W。MOS 导通损耗需写明实际栅压和温度条件。modes.volts 是各工况假设节点电压，配合 mos 脚号及驱动阈值，仅推断静态偏置。不自动抓取手册，不做瞬态求解。
-- signals.ends 为两个 位号.脚号，仅连续无分支直线网络给平面长度，不含孔深。pairs 从第一条网络各线段中点采样同层边距。回流孔和 clearances 为投影距离，单位 mm。loops 按给定顺序计算锚点多边形。zones 为已知参考面缝隙或禁布矩形，用板坐标 mil，检查线段中心投影。不推断铺铜连通或阻抗。
+- signals.ends 为两个 位号.脚号，仅连续无分支直线网络给平面长度，不含孔深。pairs 另算指定分支和全网同层直线最小铜边间距。回流孔和 clearances 为投影距离，单位 mm。loops 按给定顺序计算锚点多边形。zones 为已知参考面缝隙或禁布矩形，用板坐标 mil，检查线段中心投影。不推断铺铜连通或阻抗。
 - bodies 为已按实际方向换算的轴对齐包围盒，以器件锚点为中心，尺寸及可用高度 room 用 mm。mounts 列出固定片供人工核对。以上不替代 STEP 干涉、实物和生产确认。

@@ -1,3 +1,4 @@
+import {branchPath,closestTracks,inspectConnections} from './board-checks.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {parseArgs} from 'node:util';
@@ -81,6 +82,7 @@ export function review(input){
   function add(group,id,status,detail,source='',at=comps.get(id)){
     rows.push({group,id,status,detail,source,x:point(at)?at.x:null,y:point(at)?at.y:null});
   }
+  inspectConnections(input.sch,pcb,add,g);
   if(mechanical){
     if(!input.runId||mechanical.runId!==input.runId)throw Error("Mechanical report capture mismatch");
     if(!mechanical.boardReports.some(b=>b.boardUuid===uuid))throw Error('Wrong mechanical report');
@@ -139,18 +141,44 @@ export function review(input){
     }
   }
   for(const pair of s.pairs??[]){
-    const paths=[pair.a,pair.b].map(net=>route(g,net,s.signals?.find(n=>n.net===net)?.ends));
-    const [a,b]=[pair.a,pair.b].map(net=>g.tracks.filter(t=>t.net===net));
-    const samples=[];
-    for(const t of a){
-      const center={x:(t.x1+t.x2)/2,y:(t.y1+t.y2)/2};
-      const near=b.filter(u=>u.layer===t.layer).map(u=>segment(center,{x:u.x1,y:u.y1},{x:u.x2,y:u.y2})-(t.width+u.width)*mm/2);
-      if(near.length&&near.every(finite))samples.push(Math.min(...near));
+    const id=pair.a+'/'+pair.b;
+    const clearance=closestTracks(g,pair.a,pair.b);
+    add('线段间距',id,!clearance?'UNVERIFIED':clearance.edgeMm<=0?'REVIEW':'MEASURED',
+      clearance?'同层直线铜边最小间距 '+clearance.edgeMm+' mm，层 '+clearance.layer+'，线段坐标 mil '+JSON.stringify(clearance.segments):'缺少可比的同层直线',
+      '不含焊盘、过孔、圆弧和铜皮');
+    const nets=[pair.a,pair.b];
+    const primary=nets.map(net=>s.signals?.find(n=>n.net===net)?.ends);
+    const scopes=[{ends:primary},...(pair.alternates??[])];
+    for(const [i,scope] of scopes.entries()){
+      const label=i?id+' #'+i:id;
+      const ends=scope?.ends;
+      const defined=pair.a!==pair.b&&Array.isArray(ends)&&ends.length===2&&
+        ends.every(list=>Array.isArray(list)&&list.length===2&&list.every(text));
+      if(!defined){
+        add('差分',label,'UNVERIFIED','须提供不同网络和两组明确端点');
+        continue;
+      }
+      const strict=nets.map((net,j)=>route(g,net,ends[j]));
+      const paths=nets.map((net,j)=>branchPath(g,net,ends[j]));
+      if(!paths.every(Boolean)){
+        add('差分',label,'UNVERIFIED','无法建立唯一端点路径 '+JSON.stringify(ends));
+        continue;
+      }
+      const skew=round(Math.abs(paths[0].planarMm-paths[1].planarMm));
+      const qualified=paths.some(p=>p.offsets.length);
+      const limit=finite(pair.maxSkewMm)&&pair.maxSkewMm>=0;
+      const state=limit&&skew>pair.maxSkewMm?'REVIEW':qualified?'PROJECTED':
+        strict.every(p=>finite(p.pathMm))?'PLANAR_ONLY':'BRANCH_ONLY';
+      const descriptions=paths.map((p,j)=>{
+        const offsets=p.offsets.map(v=>'层 '+v.layer+' ('+v.x+', '+v.y+') mil 偏移 '+v.offsetMm+' mm');
+        return nets[j]+' '+p.ends.join(' → ')+' 平面 '+p.planarMm+' mm，路径过孔 '+p.pathVias+' 个'+
+          (p.otherPads.length?'，同网其他焊盘 '+p.otherPads.join(', '):'')+
+          (offsets.length?'，全网过孔投影 '+offsets.join('，'):'');
+      });
+      add('差分',label,state,'端点平面长度差 '+skew+' mm，'+
+        (limit?'指定上限 '+pair.maxSkewMm+' mm':'未设上限')+'。'+descriptions.join('。'),
+        '端点中心线估算，未计垂直长度及偏移，不判阻抗或时延');
     }
-    const skew=paths.every(p=>finite(p.pathMm))?round(Math.abs(paths[0].pathMm-paths[1].pathMm)):null;
-    add('差分',pair.a+'/'+pair.b,skew===null?'UNVERIFIED':skew>pair.maxSkewMm?'REVIEW':'PLANAR_ONLY',
-      '端点平面长度差 '+(skew??'未核实')+' mm · 同层线段中点采样边距 '+
-      (samples.length?round(Math.min(...samples))+' 至 '+round(Math.max(...samples))+' mm':'未知')+'，非阻抗或最小间距判定');
   }
   // User-supplied rectangular voids in board mil. Test segment/box intersection in projection.
   for(const box of s.zones??[]){
